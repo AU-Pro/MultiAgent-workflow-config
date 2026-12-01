@@ -35,4 +35,17 @@
 - Before the first `delegate_task` call in a T3 Code thread, call `orchestrator_capabilities` once to confirm provider/model availability and exact model IDs.
 - Keep **you (`antigravity` / `gemini-4-neon` / `thought_level: "high"`)** as the single point of communication with the user: synthesize delegate outputs cleanly instead of dumping raw logs.
 - Every new review or re-verification must be a fresh `delegate_task` call; never send review follow-ups via `t3_thread_send`.
-- Never write workflow/orchestration config files into user project repositories.
+- Never write workflow/orchestration config files or ad-hoc trace files into user project repositories.
+
+---
+
+## 4. Session & Work Traceability（会话与工作留痕）
+
+Each `delegate_task` creates a persistent child thread in T3 Code (and an underlying provider session where supported by that provider's harness). To keep every agent's work easy to locate and inspect later:
+
+1. **Structured `title` on Every Delegate**: Always pass a clear `title` to `delegate_task` using `[<Stage>/<Provider>] <Short Topic>`, e.g.:
+   - `[Plan/Codex] <topic>` / `[Plan-Review/Cursor] <topic>` / `[Coding/Codex] <topic>`
+   - `[Review/Codex] <topic>` / `[Review/AGY] <topic>` / `[Decision/Cursor] <topic>`
+   - `[Exec/Codex] <topic>` / `[Polish/DeepSeek] <topic>`
+2. **Traceable Prompt Header**: Start each delegated `task` brief with a 1-line header (`[T3 Workflow | Stage: <stage> | Role: <role>]`) so the session is immediately recognizable if inspected directly in the underlying provider's session history.
+3. **Final Trace Summary**: In your final summary to the user, include a compact **Agent Trace** list mapping each executed stage to its provider/model and its T3 thread `link` (verbatim, when returned) so the user can click straight into any delegate's full session.

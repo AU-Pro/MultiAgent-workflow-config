@@ -54,3 +54,4 @@ Always call `orchestrator_capabilities` once per thread before the first `delega
 ### Phase 4: Final Check & Delivery (Lead — `gemini-4-neon`, `high`)
 - Cross-check the polished draft against the original verified facts and the user's requirements.
 - Deliver the clean final version directly in chat (or write to the requested file path and link it).
+- **Work Traceability (Session 留痕)**：Ensure delegated calls use descriptive titles (`[Exec/Codex] ...`, `[Polish/DeepSeek] ...`) and a 1-line `[T3 Workflow | Stage: ...]` header in `task`, and append a compact list of the delegated child thread `link`s in your final reply so each agent's session can be reviewed directly.

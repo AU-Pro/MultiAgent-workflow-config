@@ -52,3 +52,4 @@ Always call `orchestrator_capabilities` once per thread before the first `delega
 
 ### Step 4: Final Synthesis (Lead — `gemini-4-neon`, `high`)
 - Review accuracy and present an actionable, concise final result to the user.
+- **Work Traceability (Session 留痕)**：Whenever delegates are invoked, use descriptive `title`s (`[Exec/Codex] ...`, `[Polish/DeepSeek] ...`) and a 1-line `[T3 Workflow | Stage: ...]` brief header, and list the child thread `link`s at the end of your reply for easy session replay.

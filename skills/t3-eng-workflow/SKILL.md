@@ -72,3 +72,6 @@ Whenever a non-trivial design fork, trade-off, or disagreement arises between Pl
 ### Phase 6: Final Synthesis & User Communication (Lead — `gemini-4-neon`, `high`)
 - You are the sole voice reporting back to the user.
 - Provide a concise summary covering: what changed (with clickable file links), key decisions made, review findings addressed, verification results, and any remaining risks or next steps.
+- **Work Traceability (Session 留痕)**：
+  - Ensure every `delegate_task` call in Phases 2–5 uses a descriptive `title` (`[Plan/Codex] ...`, `[Plan-Review/Cursor] ...`, `[Coding/Codex] ...`, `[Review/Codex] ...`, `[Review/AGY] ...`, `[Decision/Cursor] ...`) and starts its `task` brief with `[T3 Workflow | Stage: ... | Role: ...]` so sessions remain easy to identify in both T3 Code and underlying provider histories.
+  - Append a compact **Agent 执行痕迹** list at the end of your final reply with each invoked stage, model, and verbatim child thread `link` (if available). Do not write trace files into the project's Git repo.
