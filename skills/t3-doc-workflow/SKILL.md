@@ -1,0 +1,56 @@
+---
+name: t3-doc-workflow
+description: >-
+  [T3 CODE ONLY — TOP-LEVEL ORCHESTRATOR ONLY] Personal multi-agent workflow
+  for daily documentation tasks (PRDs, proposals, reports, meeting notes, tech
+  writing, external comms). ONLY activate when running as the top-level
+  coordinator inside T3 Code with `delegate_task` and
+  `orchestrator_capabilities` tools available. NEVER activate in standalone
+  Antigravity IDE/CLI, standalone Codex, standalone Cursor, or when running as a
+  delegated subagent/child task.
+---
+
+# T3 Code Daily Documentation Workflow (`t3-doc-workflow`)
+
+## 0. Mandatory Pre-Flight Guard (Must Check First)
+
+- Verify that you are running inside **T3 Code** as the **top-level lead thread** and that `delegate_task` + `orchestrator_capabilities` are available in your tool list.
+- If `delegate_task` is NOT present (e.g. standalone Antigravity / Codex / Cursor session) OR if you are a delegated child agent: **STOP using this skill immediately** and handle the request directly.
+- **Runtime Override Rule**: Any explicit instruction from the user in the current conversation (e.g., skipping outline confirmation, changing models, writing directly without delegation) overrides the defaults below for this thread only.
+
+---
+
+## 1. Default Role & Model Matrix
+
+Always call `orchestrator_capabilities` once per thread before the first `delegate_task` (and pass `search: "deepseek"` when resolving the DeepSeek Harness model ID).
+
+| Role | Provider (`providerInstanceId`) | Model (`model`) | Options (`target.options`) | Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| **Lead / Coordinator / User Comms** | `antigravity` | `gemini-4-neon` | `{"thought_level": "high"}` | 当前顶层主控线程（你本人）：需求澄清、大纲定调、最终把关与交付 |
+| **Execution / Research & Drafting** | `codex` | `gpt-6.2-sol` | `{"reasoningEffort": "ultra"}` | `role: "research"` 或 `"general"`：资料收集、代码/数据核查、结构化初稿撰写 |
+| **Writing Polish & Summary** | `acpRegistry_deepseek_harness` | `["deepseek-official","deepseek-v4-pro"]` *(见下方备注)* | `{"reasoning_effort": "high"}` | `role: "review"` 或 `"general"`：文字总结提炼、去 AI 味、表达润色、结构顺滑度优化 |
+
+> **DeepSeek 模型 ID 说明**：当前 T3 目录中 DeepSeek Harness 的 Pro 模型 ID 为 `["deepseek-official","deepseek-v4-pro"]`（显示名 `DeepSeek-V4-Pro`）。委派前先调用 `orchestrator_capabilities(search="deepseek")` 检查；如果目录已新增 `4.1-pro` 对应模型 ID，则优先选用该 ID。若 DeepSeek Harness 不可用，向用户说明，不擅自替换。
+
+---
+
+## 2. Standard Execution Pipeline
+
+### Phase 1: Audience, Goal & Outline Alignment (Lead — `gemini-4-neon`, `high`)
+1. Identify the document's **audience**, **purpose**, **tone**, and **target format** (Markdown / doc / email / report).
+2. For formal or long-form documents (PRD, proposals, technical articles): present a concise outline first and confirm direction with the user if scope is ambiguous. For short summaries / meeting notes with clear source materials, proceed directly.
+3. Do **NOT** create Git worktrees or run software build/test pipelines unless the user explicitly asks.
+
+### Phase 2: Deep Execution & Drafting (`codex` / `gpt-6.2-sol` / `ultra`)
+- Delegate to **Execution Agent** (`codex` / `gpt-6.2-sol`, `reasoningEffort: "ultra"`) to:
+  - Gather and verify facts from local files, codebases, logs, or materials provided by the user;
+  - Organize structured arguments, tables, data points, and produce a thorough, accurate draft.
+
+### Phase 3: Summarization & Prose Optimization (`acpRegistry_deepseek_harness` / DeepSeek Pro)
+- Delegate to **Writing Polish Agent** (`acpRegistry_deepseek_harness`, `["deepseek-official","deepseek-v4-pro"]` or latest `4.1-pro` ID, `reasoning_effort: "high"`) with clear editorial instructions:
+  - Preserve 100% of verified facts, numbers, and technical accuracy (never fabricate details);
+  - Improve clarity, flow, executive summary quality, Chinese/English phrasing naturalness, and remove filler or robotic phrasing.
+
+### Phase 4: Final Check & Delivery (Lead — `gemini-4-neon`, `high`)
+- Cross-check the polished draft against the original verified facts and the user's requirements.
+- Deliver the clean final version directly in chat (or write to the requested file path and link it).
