@@ -10,11 +10,13 @@
 
 工程编码固定使用独立的 Codex `gpt-6.2-astra`（ultra）子会话。主控切换不改变编码和审查的分工。
 
+Cursor 的 Claude Opus 5.5（medium）有单独的额度切换规则，适用于主控、方案复核和技术裁决等角色。Cursor 明确报告额度用尽时，工作流会查询 AGY 的模型目录。如果 AGY 提供 Claude Opus 5.5（medium），就用它继续未完成的工作。如果目录中缺少该模型或档位，主控会说明当前无法接续。
+
 ## 任务分工
 
 | 工作 | 执行安排 |
 | --- | --- |
-| 工程 | Codex Astra ultra 设计 → Cursor Claude Opus high 复核 → 用户确认 → Codex Astra ultra 编码 → Codex Astra ultra 与 AGY Neon high 各自独立审查。存在实质分歧时由 Cursor 参与裁决。 |
+| 工程 | Codex Astra ultra 设计 → Cursor Claude Opus 5.5 medium 复核 → 用户确认 → Codex Astra ultra 编码 → Codex Astra ultra 与 AGY Neon high 各自独立审查。存在实质分歧时，由同一款 Opus 模型裁决。 |
 | 执行已批准的开发计划 | 主控核对原计划和工作区后直接创建 `[Coding/Codex]` 子会话。 |
 | 日常文档 | 当前主控定调，Codex Sol ultra 调研、起草，DeepSeek Pro 润色，主控交付。 |
 | 个人工作 | 简单请求直接处理。较重的任务交给 Codex Sol ultra，长文总结按需交给 DeepSeek Pro。 |

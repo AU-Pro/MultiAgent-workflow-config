@@ -17,7 +17,7 @@ description: >-
 
 ## 1. Default Role & Model Matrix
 
-The router in `../../rules/t3-workflow-router.md` sets the default lead, explicit switches and quota handoffs. The active top-level agent coordinates this workflow after a switch. Delegate roles below keep their specified models.
+The [router](../../rules/t3-workflow-router.md) sets the lead and quota handoffs. Apply its Cursor Opus 5.5 medium quota rule to both the Plan Reviewer and Decision Arbiter.
 
 Always call `orchestrator_capabilities` once per thread before the first `delegate_task`.
 
@@ -25,13 +25,13 @@ Always call `orchestrator_capabilities` once per thread before the first `delega
 | :--- | :--- | :--- | :--- | :--- |
 | **Default lead / Coordinator / User Comms** | `antigravity` | `gemini-4-neon` | `{"thought_level": "high"}` | 默认主控，可按全局路由切换，唯一对外与用户沟通的负责人 |
 | **Planner (方案设计)** | `codex` | `gpt-6.2-astra` | `{"reasoningEffort": "ultra"}` | `role: "design"`, `interactionMode: "plan"` |
-| **Plan Reviewer (方案复核)** | `cursor` | `claude-opus-5-5` | `{"effort": "high"}` | `role: "review"`, `interactionMode: "plan"` |
+| **Plan Reviewer (方案复核)** | `cursor` | `claude-opus-5-5` | `{"effort": "medium"}` | `role: "review"`, `interactionMode: "plan"` |
 | **Coder (编码实现)** | `codex` | `gpt-6.2-astra` | `{"reasoningEffort": "ultra"}` | `role: "implementation"`, `interactionMode: "default"` |
 | **Code Reviewer A (Codex 审查)** | `codex` | `gpt-6.2-astra` | `{"reasoningEffort": "ultra"}` | 新建独立子 Agent，`role: "review"` |
 | **Code Reviewer B (AGY 审查)** | `antigravity` | `gemini-4-neon` | `{"thought_level": "high"}` | 新建独立子 Agent，`role: "review"` |
-| **Decision Arbiter (关键决策)** | `cursor` | `claude-opus-5-5` | `{"effort": "high"}` | 中途技术分歧或 Review 意见冲突时介入裁决，`role: "design"` |
+| **Decision Arbiter (关键决策)** | `cursor` | `claude-opus-5-5` | `{"effort": "medium"}` | 中途技术分歧或 Review 意见冲突时介入裁决，`role: "design"`，`interactionMode: "plan"` |
 
-> If any target provider/model is unavailable or disabled in `orchestrator_capabilities`, report it to the user and ask how to proceed; do NOT silently substitute another provider/model.
+> Follow the router for confirmed Cursor Opus quota exhaustion. For a missing or disabled target, report the affected role and ask the user how to proceed.
 
 ---
 
@@ -43,9 +43,9 @@ Always call `orchestrator_capabilities` once per thread before the first `delega
 
 ### Phase 2: Architecture & Plan + Independent Plan Review
 1. **Plan Design**: Call `delegate_task` to **Planner** (`codex` / `gpt-6.2-astra` / `reasoningEffort: "ultra"`, `role: "design"`, `interactionMode: "plan"`). Ask for a concrete implementation plan (files to change, interfaces, edge cases, verification plan).
-2. **Plan Audit**: Once Planner finishes, call a fresh `delegate_task` to **Plan Reviewer** (`cursor` / `claude-opus-5-5` / `effort: "high"`, `role: "review"`, `interactionMode: "plan"`), passing the requirement brief + Planner's full plan. Ask it to check blind spots, over-engineering, risks, and missing edge cases.
+2. **Plan Audit**: Once Planner finishes, call a fresh `delegate_task` to the **Plan Reviewer** from the role matrix, passing the requirement brief and Planner's full plan. Ask it to check blind spots, over-engineering, risks, and missing edge cases.
 3. **Human-in-the-Loop Gate (HITL)**:
-   - Synthesize Planner's design and Cursor's review notes into a concise, structured plan.
+   - Synthesize the Planner's design and Plan Reviewer's notes into a concise, structured plan.
    - Present it to the user for confirmation before coding starts (unless the user explicitly asked to execute end-to-end without waiting).
 
 ### Phase 3: Coding Implementation
@@ -65,7 +65,7 @@ Handling review findings:
 
 ### Phase 5: Mid-Stream Decision Escalation (As Needed)
 Whenever a non-trivial design fork, trade-off, or disagreement arises between Planner/Coder/Reviewers:
-1. Call `delegate_task` to **Decision Arbiter** (`cursor` / `claude-opus-5-5` / `effort: "high"`, `role: "design"`, `interactionMode: "plan"`), providing the competing options, constraints, and evidence.
+1. Call `delegate_task` to the **Decision Arbiter** from the role matrix, providing the competing options, constraints, and evidence.
 2. Incorporate the arbiter's recommendation. If the decision materially changes product behavior or user-facing trade-offs, present the options and recommendation to the user for final approval.
 
 ### Phase 6: Final Synthesis & User Communication (current T3 lead)
