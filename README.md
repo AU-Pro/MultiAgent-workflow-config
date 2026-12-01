@@ -1,65 +1,47 @@
 # MultiAgent-workflow-config
 
-个人全局多 Agent 编排配置仓库，专为 **T3 Code**（及类似 Multi-Agent 控制面）设计，与任何具体业务项目仓库完全解耦，不会向业务 Git 仓库引入任何配置文件。
+这份个人配置让 T3 主会话按任务读取工程、文档或个人工作 Skill。源文件保存在本仓库，安装入口位于本机 T3 数据目录。业务项目可以直接使用已有的团队规范。
 
-## 设计原则
+## 主 Agent 与额度切换
 
-1. **零业务仓库污染**：所有规则与 Skill 仅存放在本机全局目录 `~/.agents/MultiAgent-workflow-config/`，不写入任何开发项目目录。
-2. **严格 T3 Code 专属（防止独立开发误触发）**：
-   - 本仓库**仅挂载给 T3 Code 主控使用的 Antigravity 全局配置**，不挂载给 `~/.codex/`、`~/.cursor/` 或 `~/.claude/`。
-   - 所有 Skill 的 `description`、正文前置检查及全局路由规则均包含强制环境门禁：**仅当会话运行在 T3 Code 顶层主控线程（工具集中存在 `t3-code` MCP 的 `delegate_task` / `orchestrator_capabilities`）时生效**；独立运行的 Antigravity / Codex / Cursor 或被委派的子 Agent 必须忽略。
-3. **固定默认流 + 对话级临时覆盖（Defaults + Runtime Override）**：
-   - 日常开发、文档、个人事务按固定工作流自动执行；
-   - 若某次任务需要临时换模型、跳过阶段、增减审查等，直接在与 T3 的对话中口头说明即可覆盖当次会话，无需修改配置文件。
-4. **会话与工作留痕（Session Traceability）**：
-   - 每次 `delegate_task` 强制使用规范 `title`（如 `[Plan/Codex] ...`、`[Review/AGY] ...`、`[Polish/DeepSeek] ...`）与统一任务抬头，方便在 T3 子线程及底层 Provider 历史会话中检索；
-   - 主控最终汇报自动附带各阶段子 Agent 线程链接，一键回看完整执行过程，且不向业务仓库写入临时留痕文件。
+新会话默认由 AGY `gemini-4-neon`（high）与用户对话、分发任务和交付。用户在 T3 选择器里主动换模型，或在对话中明确要求换主 Agent 时，由新主 Agent 沿用同一条路由和当前任务进度。
 
-## 目录结构
+已有备用设置会保留。首次安装的额度备用主 Agent 为 Codex `gpt-6.2-astra`（medium）。T3 为新会话选默认模型时，如果观测到适用额度窗口已用满，且备用模型可用，就会选用备用。项目的显式设置和用户当次选定的模型仍按 T3 的优先级生效。运行中的主会话若已因限额停止，可以在原线程选择备用模型后继续。交接时核对已有产物与子会话，避免重复派工。
 
-```text
-MultiAgent-workflow-config/
-├── README.md
-├── install.sh                         # 本机挂载脚本（仅配置 Antigravity 全局挂载）
-├── rules/
-│   └── t3-workflow-router.md          # T3 Code 顶层主控全局路由总纲
-└── skills/
-    ├── t3-eng-workflow/
-    │   └── SKILL.md                   # 开发工程工作流
-    ├── t3-doc-workflow/
-    │   └── SKILL.md                   # 日常文档工作流
-    └── t3-personal-workflow/
-        └── SKILL.md                   # 个人工作事务工作流
-```
+工程编码固定使用独立的 Codex `gpt-6.2-astra`（ultra）子会话。主控切换不改变编码和审查的分工。
 
-## 默认角色与模型矩阵
+## 任务分工
 
-### 1. 开发工程工作流（`t3-eng-workflow`）
+| 工作 | 执行安排 |
+| --- | --- |
+| 工程 | Codex Astra ultra 设计 → Cursor Claude Opus high 复核 → 用户确认 → Codex Astra ultra 编码 → Codex Astra ultra 与 AGY Neon high 各自独立审查。存在实质分歧时由 Cursor 参与裁决。 |
+| 执行已批准的开发计划 | 主控核对原计划和工作区后直接创建 `[Coding/Codex]` 子会话。 |
+| 日常文档 | 当前主控定调，Codex Sol ultra 调研、起草，DeepSeek Pro 润色，主控交付。 |
+| 个人工作 | 简单请求直接处理。较重的任务交给 Codex Sol ultra，长文总结按需交给 DeepSeek Pro。 |
 
-| 阶段 / 角色 | Provider | Model | 推理参数 | 职责 |
-| :--- | :--- | :--- | :--- | :--- |
-| **主控 / 需求下达 / 最终沟通** | `antigravity` | `gemini-4-neon` | `thought_level: "high"` | 顶层会话主控：澄清需求、派发任务、汇总裁决、唯一对外沟通 |
-| **Plan 设计者** | `codex` | `gpt-6.2-astra` | `reasoningEffort: "ultra"` | 架构设计、详细技术方案与实施拆解（`interactionMode: "plan"`） |
-| **Plan 复核者** | `cursor` | `claude-opus-5-5` | `effort: "high"` | 复核技术方案的完整性、风险与边界条件 |
-| **Coding 执行者** | `codex` | `gpt-6.2-astra` | `reasoningEffort: "ultra"` | 按批准方案执行代码实现与测试验证 |
-| **Review 审查组（双路并行）** | `codex` + `antigravity` | `gpt-6.2-astra` + `gemini-4-neon` | `ultra` + `high` | 各自新启独立子 Agent 并行审查代码改动 |
-| **关键决策 / 裁决者** | `cursor` | `claude-opus-5-5` | `effort: "high"` | 出现路线分歧或 Review 冲突时参与决策 |
+每次通过 T3 委派时，子线程按 `[阶段/Provider]` 命名。主控在交付中附上实际运行模型和子线程链接。用户当次的明确要求优先。具体分工见 [路由规则](rules/t3-workflow-router.md)、[工程 Skill](skills/t3-eng-workflow/SKILL.md)、[文档 Skill](skills/t3-doc-workflow/SKILL.md) 和[个人工作 Skill](skills/t3-personal-workflow/SKILL.md)。
 
-### 2. 日常文档 & 个人工作事务（`t3-doc-workflow` / `t3-personal-workflow`）
+## 本机安装
 
-| 阶段 / 角色 | Provider | Model | 推理参数 | 职责 |
-| :--- | :--- | :--- | :--- | :--- |
-| **主控 / 统筹与沟通** | `antigravity` | `gemini-4-neon` | `thought_level: "high"` | 对齐目标、确认提纲、调度子 Agent、最终交付 |
-| **深度执行任务** | `codex` | `gpt-6.2-sol` | `reasoningEffort: "ultra"` | 资料调研、结构化起草、数据分析、个人脚本与核心执行 |
-| **文字总结与表达优化** | `acpRegistry_deepseek_harness` | `["deepseek-official","deepseek-v4-pro"]` *(DeepSeek-V4-Pro / 兼容后续 4.1-pro)* | `reasoning_effort: "high"` | 总结提炼、文字润色、逻辑顺滑度与可读性优化 |
+在已初始化 T3、已配置相应 Provider 的 macOS 环境运行。脚本使用 Python 3 标准库。
 
-> 注：委派 DeepSeek Harness 前，主控会先调用 `orchestrator_capabilities(search="deepseek")` 核验最新模型 ID（若 DeepSeek 目录新增 `4.1-pro` 模型 ID，优先选用）。
-
-## 本机安装与更新
-
-```bash
+```sh
 git clone https://github.com/AU-Pro/MultiAgent-workflow-config.git ~/.agents/MultiAgent-workflow-config
-bash ~/.agents/MultiAgent-workflow-config/install.sh
+cd ~/.agents/MultiAgent-workflow-config
+./install.sh
+./install.sh --check
 ```
 
-后续更新只需在 `~/.agents/MultiAgent-workflow-config` 中 `git pull`，因为全局路由规则和 `skills.json` 均直接引用此仓库，拉取即生效。
+默认数据目录是 `~/.t3/userdata`。自定义 T3 数据目录时传 `--base-dir /path/to/t3-base` 或设置 `T3CODE_HOME`。安装器合并当前 T3 配置，设置默认与额度备用主 Agent，并将三份 Skill 和路由链接到 `userdata/personal-workflow/`。同一命令可以重复运行。`--check` 只核对本机安装与仓库配置是否一致。
+
+| T3 Provider | 如何加载共同入口 |
+| --- | --- |
+| Antigravity | 在 T3 为该实例实际使用的私有目录内挂载 `config/GEMINI.md`，并把三个 Skill 分别链接进同一实例的 `antigravity-acp/skills/`。 |
+| Codex | 通过 T3 启动参数 `-c developer_instructions=…` 给出私有入口。Codex 继续读取自己的 AGENTS.md、登录和历史记录。在 T3 会话中，启动参数优先于 config.toml 中的同名标量，已有额外偏好宜放在 AGENTS.md。 |
+| Cursor | 本机 Cursor SDK 的 `sessionStart` 钩子在 T3 的 Cursor worker 下读取入口。独立 Cursor 收到空结果。安装器在已有钩子列表中追加本项。 |
+| DeepSeek Harness | 只给 T3 的本地 `dsh` 实例追加 ACP 配置补丁。它加载共同入口并单独注册这三个 Skill，同时保留 Harness 原有指令和 Skill 来源。 |
+| Claude Agent | 若已有此 T3 实例，使用其原生 `--append-system-prompt-file` 加载共同入口。启用状态由用户控制。 |
+
+安装会迁移旧版安装器在普通 AGY 配置目录留下的本仓库链接和清单项。日常修改路由、Skill 正文后同步仓库即可。添加 Provider 实例或更新安装器后，重新运行安装和自检。已启动的 Provider 会话可能需要在下次初始化时读取新入口。T3 的 Skill 菜单由各 Provider 管理，工作流也能直接按绝对路径读取。
+
+其他 Provider 若有自己的指令接口，可指向相同的 `userdata/personal-workflow/entry.md`。安装器会列出已启用但尚无加载适配的实例。

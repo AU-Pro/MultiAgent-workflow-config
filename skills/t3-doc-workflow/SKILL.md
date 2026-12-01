@@ -22,11 +22,13 @@ description: >-
 
 ## 1. Default Role & Model Matrix
 
+The router in `../../rules/t3-workflow-router.md` sets the default lead, explicit switches and quota handoffs. The active top-level agent coordinates this workflow after a switch. Delegate roles below keep their specified models.
+
 Always call `orchestrator_capabilities` once per thread before the first `delegate_task` (and pass `search: "deepseek"` when resolving the DeepSeek Harness model ID).
 
 | Role | Provider (`providerInstanceId`) | Model (`model`) | Options (`target.options`) | Notes |
 | :--- | :--- | :--- | :--- | :--- |
-| **Lead / Coordinator / User Comms** | `antigravity` | `gemini-4-neon` | `{"thought_level": "high"}` | 当前顶层主控线程（你本人）：需求澄清、大纲定调、最终把关与交付 |
+| **Default lead / Coordinator / User Comms** | `antigravity` | `gemini-4-neon` | `{"thought_level": "high"}` | 默认主控，可按全局路由切换：需求澄清、大纲定调、最终把关与交付 |
 | **Execution / Research & Drafting** | `codex` | `gpt-6.2-sol` | `{"reasoningEffort": "ultra"}` | `role: "research"` 或 `"general"`：资料收集、代码/数据核查、结构化初稿撰写 |
 | **Writing Polish & Summary** | `acpRegistry_deepseek_harness` | `["deepseek-official","deepseek-v4-pro"]` *(见下方备注)* | `{"reasoning_effort": "high"}` | `role: "review"` 或 `"general"`：文字总结提炼、去 AI 味、表达润色、结构顺滑度优化 |
 
@@ -36,7 +38,7 @@ Always call `orchestrator_capabilities` once per thread before the first `delega
 
 ## 2. Standard Execution Pipeline
 
-### Phase 1: Audience, Goal & Outline Alignment (Lead — `gemini-4-neon`, `high`)
+### Phase 1: Audience, Goal & Outline Alignment (current T3 lead)
 1. Identify the document's **audience**, **purpose**, **tone**, and **target format** (Markdown / doc / email / report).
 2. For formal or long-form documents (PRD, proposals, technical articles): present a concise outline first and confirm direction with the user if scope is ambiguous. For short summaries / meeting notes with clear source materials, proceed directly.
 3. Do **NOT** create Git worktrees or run software build/test pipelines unless the user explicitly asks.
@@ -51,7 +53,7 @@ Always call `orchestrator_capabilities` once per thread before the first `delega
   - Preserve 100% of verified facts, numbers, and technical accuracy (never fabricate details);
   - Improve clarity, flow, executive summary quality, Chinese/English phrasing naturalness, and remove filler or robotic phrasing.
 
-### Phase 4: Final Check & Delivery (Lead — `gemini-4-neon`, `high`)
+### Phase 4: Final Check & Delivery (current T3 lead)
 - Cross-check the polished draft against the original verified facts and the user's requirements.
 - Deliver the clean final version directly in chat (or write to the requested file path and link it).
 - **Work Traceability (Session 留痕)**：Ensure delegated calls use descriptive titles (`[Exec/Codex] ...`, `[Polish/DeepSeek] ...`) and a 1-line `[T3 Workflow | Stage: ...]` header in `task`, and append a compact list of the delegated child thread `link`s in your final reply so each agent's session can be reviewed directly.

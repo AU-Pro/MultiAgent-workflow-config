@@ -22,11 +22,13 @@ description: >-
 
 ## 1. Default Role & Model Matrix
 
+The router in `../../rules/t3-workflow-router.md` sets the default lead, explicit switches and quota handoffs. The active top-level agent coordinates this workflow after a switch. Delegate roles below keep their specified models.
+
 Always call `orchestrator_capabilities` once per thread before the first `delegate_task` (and `search: "deepseek"` when resolving DeepSeek Harness).
 
 | Role | Provider (`providerInstanceId`) | Model (`model`) | Options (`target.options`) | Notes |
 | :--- | :--- | :--- | :--- | :--- |
-| **Lead / Coordinator / User Comms** | `antigravity` | `gemini-4-neon` | `{"thought_level": "high"}` | 当前顶层主控线程（你本人）：拆解个人目标、统筹节奏、最终汇总 |
+| **Default lead / Coordinator / User Comms** | `antigravity` | `gemini-4-neon` | `{"thought_level": "high"}` | 默认主控，可按全局路由切换：拆解个人目标、统筹节奏、最终汇总 |
 | **Task Executor (重度执行 / 调研 / 个人脚本)** | `codex` | `gpt-6.2-sol` | `{"reasoningEffort": "ultra"}` | `role: "general"` 或 `"research"`：深度调研、数据整理、个人工具脚本执行、复杂对比分析 |
 | **Summary & Expression Optimizer (文字总结优化)** | `acpRegistry_deepseek_harness` | `["deepseek-official","deepseek-v4-pro"]` *(见下方备注)* | `{"reasoning_effort": "high"}` | `role: "review"` 或 `"general"`：长文浓缩、观点提炼、文字润色与结构化输出 |
 
@@ -40,7 +42,7 @@ Always call `orchestrator_capabilities` once per thread before the first `delega
 - If the request is a quick question, simple checklist, or trivial lookup: answer directly as Lead without spawning delegates.
 - Only invoke the delegates below when the task benefits from deep execution/research or polished long-form summarization.
 
-### Step 1: Scope & Plan (Lead — `gemini-4-neon`, `high`)
+### Step 1: Scope & Plan (current T3 lead)
 - Clarify the desired outcome (decision matrix, study note, personal script, research brief, action plan).
 - Break down into at most 1-2 clean delegated steps; avoid unnecessary ceremony or Git worktree overhead.
 
@@ -50,6 +52,6 @@ Always call `orchestrator_capabilities` once per thread before the first `delega
 ### Step 3: Summary & Writing Refinement (`acpRegistry_deepseek_harness` / DeepSeek Pro)
 - Whenever the final deliverable involves reading-heavy summaries, insights, structured notes, or written communications, pass the verified execution output to DeepSeek Pro (`reasoning_effort: "high"`) to distill key takeaways and polish readability without altering facts.
 
-### Step 4: Final Synthesis (Lead — `gemini-4-neon`, `high`)
+### Step 4: Final Synthesis (current T3 lead)
 - Review accuracy and present an actionable, concise final result to the user.
 - **Work Traceability (Session 留痕)**：Whenever delegates are invoked, use descriptive `title`s (`[Exec/Codex] ...`, `[Polish/DeepSeek] ...`) and a 1-line `[T3 Workflow | Stage: ...]` brief header, and list the child thread `link`s at the end of your reply for easy session replay.

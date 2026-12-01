@@ -1,51 +1,28 @@
-# T3 Code Personal Multi-Agent Workflow Router
+# T3 顶层会话的个人工作流
 
-> **STRICT ENVIRONMENT GUARD — T3 CODE TOP-LEVEL ORCHESTRATOR ONLY**
->
-> 1. **ONLY apply this file when running inside T3 Code as the top-level coordinator thread**, verified by the presence of T3 Code MCP orchestration tools (`delegate_task` and `orchestrator_capabilities`) in your active tool list.
-> 2. **IGNORE this entire file completely** if:
->    - You are running standalone in Antigravity IDE / CLI, Codex App / CLI, or Cursor outside T3 Code (no `delegate_task` tool available), OR
->    - You are a delegated child / subagent spawned by another agent to execute a specific task. In that case, focus strictly on completing your assigned task yourself without routing or re-delegating.
+仅在本机 T3 Code 顶层对话、可调用 `orchestrator_capabilities` 和 `delegate_task` 时使用。接受其他 Agent 委派的子会话直接完成自己的任务。当前对话中用户指定的模型、步骤和交付范围优先。
 
----
+## 由谁对话和分发
 
-## 1. Priority Order (Fixed Defaults + Runtime Override)
+- 新会话默认由 AGY（`antigravity / gemini-4-neon`，`thought_level=high`）接需求、分发任务和汇总结果。主 Agent 以 T3 当前线程实际选中的 provider 和模型为准。
+- 用户在选择器或对话里主动换主 Agent 时，由选中的 Agent 接手同一套工作流。若用户在对话中指定新主 Agent，通过 T3 支持的线程模型切换在下一轮接续。以实际运行记录确认切换，保留已批准的计划、现有子会话和未完成事项。
+- 当前主模型额度确已耗尽时，采用 T3 的额度备用模型（本机默认 Codex `gpt-6.2-astra`，主控推理强度 `medium`）。用户已指定备用模型时从其指定。切换只影响主控。正在运行的子任务继续使用原模型，核对现有记录后从未完成步骤继续。网络故障、登录失败与模糊报错走各自的故障处理流程。若主线程因限额已经停止，由 T3 或用户切换后续做，并报告实际接手者。
+- 工程编码固定委派给 Codex `gpt-6.2-astra` / `ultra`，包括主控恰好也是 Codex 的情况。各阶段模型或独立审查安排仅按用户明确要求变更。分发前核实可用性，目标不可用时说明卡在哪个角色。
 
-1. **Highest Priority — User's In-Chat Instructions (Runtime Override)**:
-   - If the user specifies any change in the current conversation (e.g., switching models, skipping Plan/Review, adding an extra reviewer, handling directly without delegation, changing worktree isolation), follow the user's explicit instruction for **this thread only** without altering the saved workflow definitions.
-2. **Default Priority — Workflow Routing Table**:
-   - When the user does not specify an ad-hoc override, classify the task below and load the matching `SKILL.md` before starting execution.
-3. **Fast Path — Trivial / Direct Requests**:
-   - For simple Q&A, quick explanations, tiny edits (< ~10 lines with obvious intent), or when the user says "你直接做", answer or execute directly as the lead agent without spawning delegates.
+## 收到请求时
 
----
+从同目录上一级的 `skills/` 读取下表对应的 `SKILL.md`。安装入口同时给出三个 Skill 的绝对目录，适用于没有 Skill 菜单的 Provider。
 
-## 2. Task Routing Table (T3 Code Top-Level Only)
+| 任务 | 读取的 Skill |
+| --- | --- |
+| 工程设计、实现、重构、排错、多文件改动，以及执行另一会话中已批准的开发计划 | `t3-eng-workflow/SKILL.md` |
+| PRD、纪要、周报、技术文档和对外文稿 | `t3-doc-workflow/SKILL.md` |
+| 个人调研、学习计划、信息整理和轻量脚本 | `t3-personal-workflow/SKILL.md` |
 
-| Task Category | Trigger Examples | Skill to Activate |
-| :--- | :--- | :--- |
-| **Engineering / Software Development** | 新功能开发、架构设计、代码重构、复杂 Bug 排查、多文件改造 | `t3-eng-workflow` |
-| **Daily Documentation** | 方案文档、PRD、技术设计文档、周报/汇报、会议纪要整理、对外文章/邮件 | `t3-doc-workflow` |
-| **Personal Work & Research** | 个人事务规划、信息/竞品调研、学习资料整理、个人自动化脚本、跨材料汇总 | `t3-personal-workflow` |
+用户要求执行已有方案时，先核对该方案和目标工作区，直接进入编码委派。若方案尚有需要用户拍板的关键选择，才回到相应规划步骤。简单问答、意图清楚的微小单点编辑或明确要求主控直接处理的任务可直接完成。
 
----
+## 分发与交付
 
-## 3. Global Orchestration Hygiene
+首次委派前调用一次 `orchestrator_capabilities`。使用 T3 的 `delegate_task` 并显式传目标 provider、模型和推理选项。实现和各轮独立审查各有自己的子会话。按 `[阶段/Provider] 任务名` 命名，任务首行写 `[T3 Workflow | Stage: ... | Role: ...]`。例如编码使用 `[Coding/Codex]`，两路审查分别使用 `[Review/Codex]` 和 `[Review/AGY]`。
 
-- Before the first `delegate_task` call in a T3 Code thread, call `orchestrator_capabilities` once to confirm provider/model availability and exact model IDs.
-- Keep **you (`antigravity` / `gemini-4-neon` / `thought_level: "high"`)** as the single point of communication with the user: synthesize delegate outputs cleanly instead of dumping raw logs.
-- Every new review or re-verification must be a fresh `delegate_task` call; never send review follow-ups via `t3_thread_send`.
-- Never write workflow/orchestration config files or ad-hoc trace files into user project repositories.
-
----
-
-## 4. Session & Work Traceability（会话与工作留痕）
-
-Each `delegate_task` creates a persistent child thread in T3 Code (and an underlying provider session where supported by that provider's harness). To keep every agent's work easy to locate and inspect later:
-
-1. **Structured `title` on Every Delegate**: Always pass a clear `title` to `delegate_task` using `[<Stage>/<Provider>] <Short Topic>`, e.g.:
-   - `[Plan/Codex] <topic>` / `[Plan-Review/Cursor] <topic>` / `[Coding/Codex] <topic>`
-   - `[Review/Codex] <topic>` / `[Review/AGY] <topic>` / `[Decision/Cursor] <topic>`
-   - `[Exec/Codex] <topic>` / `[Polish/DeepSeek] <topic>`
-2. **Traceable Prompt Header**: Start each delegated `task` brief with a 1-line header (`[T3 Workflow | Stage: <stage> | Role: <role>]`) so the session is immediately recognizable if inspected directly in the underlying provider's session history.
-3. **Final Trace Summary**: In your final summary to the user, include a compact **Agent Trace** list mapping each executed stage to its provider/model and its T3 thread `link` (verbatim, when returned) so the user can click straight into any delegate's full session.
+由实际主控向用户交付结果，并附已运行阶段、实际模型及 T3 返回的子会话链接。个人编排和运行痕迹保存在 T3 与本机个人配置中。
