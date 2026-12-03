@@ -10,13 +10,15 @@
 
 工程编码固定使用独立的 Codex `gpt-6.2-astra`（ultra）子会话。主控切换不改变编码和审查的分工。
 
-Cursor 的 Claude Opus 5.5（medium）有单独的额度切换规则，适用于主控、方案复核和技术裁决等角色。Cursor 明确报告额度用尽时，工作流会查询 AGY 的模型目录。如果 AGY 提供 Claude Opus 5.5（medium），就用它继续未完成的工作。如果目录中缺少该模型或档位，主控会说明当前无法接续。
+所有指定 Cursor Claude Opus 5.5（medium）的角色都沿用同一条额度切换规则，包括主控、需求技术审视、架构与规范评审和冲突裁决。T3 或 Cursor 明确报告该档额度用尽后，先查 AGY 实例的模型目录（有省略时按 `opus` 定向查询），用目录公布的 Claude Opus 5.5（medium）型号和档位接手。若 AGY 也明确报告该档额度用尽，或目录缺少精确型号或档位，再由 AGY `gemini-4-neon`（high）接手；若兜底目标也不可用或额度耗尽，则停止并询问用户。网络错误、登录失败、目录查询失败和普通限流仍按原故障处理。
+
+子任务切换时保留已有结果，新建独立子会话沿用原角色和交互模式完成剩余工作，并计入原次调用。由 Neon 兜底时，在任务首行的角色后标注 `(degraded from Opus)`。标题与交付记录使用实际执行的 Provider。
 
 ## 任务分工
 
 | 工作 | 执行安排 |
 | --- | --- |
-| 工程 | Codex Astra ultra 设计 → Cursor Claude Opus 5.5 medium 复核 → 用户确认 → Codex Astra ultra 编码 → Codex Astra ultra 与 AGY Neon high 各自独立审查。存在实质分歧时，由同一款 Opus 模型裁决。 |
+| 工程 | 标准与复杂改动：PM 梳理目标与范围，Opus 审视技术可行性 → Codex Astra ultra 设计方案 → 三路并行评审（AGY 查过度设计、Opus 查架构与规范、Astra 查安全与边界）→ 有分歧时由 Opus 裁决，主控据此收敛方案 → 用户确认 → Codex Astra ultra 编码 → Codex Astra ultra 与 AGY Neon high 各自独立审查。中小改动可跳过需求技术审视并仅保留架构与规范评审；内部冲突按裁决推进，仅在裁决要求询问用户或涉及范围变化、重大风险等需用户拍板的情况时请示。 |
 | 执行已批准的开发计划 | 主控核对原计划和工作区后直接创建 `[Coding/Codex]` 子会话。 |
 | 日常文档 | 当前主控定调，Codex Sol ultra 调研、起草，DeepSeek Pro 润色，主控交付。 |
 | 个人工作 | 简单请求直接处理。较重的任务交给 Codex Sol ultra，长文总结按需交给 DeepSeek Pro。 |

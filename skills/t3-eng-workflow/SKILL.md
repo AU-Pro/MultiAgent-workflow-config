@@ -17,60 +17,73 @@ description: >-
 
 ## 1. Default Role & Model Matrix
 
-The [router](../../rules/t3-workflow-router.md) sets the lead and quota handoffs. Apply its Cursor Opus 5.5 medium quota rule to both the Plan Reviewer and Decision Arbiter.
+The [router](../../rules/t3-workflow-router.md) defines the three-target Opus 5.5 medium quota chain for every Opus role, including Requirement Tech Reviewer, Architecture & Standards Plan Reviewer, and Decision Arbiter. Call `orchestrator_capabilities` once per thread before the first `delegate_task`.
 
-Always call `orchestrator_capabilities` once per thread before the first `delegate_task`.
+A target named after a role means the default shown in its row, even if that role has switched models.
 
-| Role | Provider (`providerInstanceId`) | Model (`model`) | Options (`target.options`) | Notes |
-| :--- | :--- | :--- | :--- | :--- |
-| **Default lead / Coordinator / User Comms** | `antigravity` | `gemini-4-neon` | `{"thought_level": "high"}` | 默认主控，可按全局路由切换，唯一对外与用户沟通的负责人 |
-| **Planner (方案设计)** | `codex` | `gpt-6.2-astra` | `{"reasoningEffort": "ultra"}` | `role: "design"`, `interactionMode: "plan"` |
-| **Plan Reviewer (方案复核)** | `cursor` | `claude-opus-5-5` | `{"effort": "medium"}` | `role: "review"`, `interactionMode: "plan"` |
-| **Coder (编码实现)** | `codex` | `gpt-6.2-astra` | `{"reasoningEffort": "ultra"}` | `role: "implementation"`, `interactionMode: "default"` |
-| **Code Reviewer A (Codex 审查)** | `codex` | `gpt-6.2-astra` | `{"reasoningEffort": "ultra"}` | 新建独立子 Agent，`role: "review"` |
-| **Code Reviewer B (AGY 审查)** | `antigravity` | `gemini-4-neon` | `{"thought_level": "high"}` | 新建独立子 Agent，`role: "review"` |
-| **Decision Arbiter (关键决策)** | `cursor` | `claude-opus-5-5` | `{"effort": "medium"}` | 中途技术分歧或 Review 意见冲突时介入裁决，`role: "design"`，`interactionMode: "plan"` |
+| Role | Target (`providerInstanceId` / `model` / `target.options`) | Assignment |
+| --- | --- | --- |
+| **Default Lead / Coordinator / PM** | `antigravity` / `gemini-4-neon` / `{"thought_level": "high"}` | Coordinate and frame the PM view. If another model leads, delegate PM framing to a fresh child on this target (`role: "design"`, `interactionMode: "plan"`). |
+| **Requirement Tech Reviewer (需求技术审视)** | `cursor` / `claude-opus-5-5` / `{"effort": "medium"}` | `role: "review"`, `interactionMode: "plan"` |
+| **Planner (方案设计)** | `codex` / `gpt-6.2-astra` / `{"reasoningEffort": "ultra"}` | `role: "design"`, `interactionMode: "plan"` |
+| **Plan Reviewers (三视角方案评审)** | Scope / Anti-Overengineering → Default Lead target · Architecture & Standards → Requirement Tech Reviewer target · Security & Edge Cases → Planner target | Three independent children in parallel, each with `role: "review"`, `interactionMode: "plan"`. |
+| **Coder (编码实现)** | Planner target | `role: "implementation"`, `interactionMode: "default"` |
+| **Code Reviewer A (Codex 审查)** | Planner target | Fresh child, `role: "review"` |
+| **Code Reviewer B (AGY 审查)** | Default Lead target | Fresh child, `role: "review"` |
+| **Decision Arbiter (冲突裁决)** | Requirement Tech Reviewer target | `role: "design"`, `interactionMode: "plan"` |
 
-> Follow the router for confirmed Cursor Opus quota exhaustion. For a missing or disabled target, report the affected role and ask the user how to proceed.
+Follow the router for confirmed quota exhaustion. If a required target is missing or disabled and the router provides no fallback, name the affected role and ask the user how to proceed.
 
----
+## 2. Task Sizing & Isolation Guards
 
-## 2. Standard Execution Pipeline
+- **Trivial, clear-intent single-point edit** (no permission, security, or user-visible behavior change) — handle directly as Lead.
+- **Small/medium change with clear scope and no architectural impact** — skip Requirement Tech Review and use only the Architecture & Standards Plan Reviewer. Keep the Phase 2 HITL gate, Coder delegation, and dual code reviews.
+- **Standard / complex change** — run the full pipeline below.
+- **Approved plan** (including from another thread) — verify the plan and target workspace, then enter Phase 3 directly with `[Coding/Codex]`.
 
-### Phase 1: Requirement Framing (current T3 lead)
-1. Understand the user's goal, inspect key repo context briefly if needed, and clarify any material ambiguity concisely before delegating.
-2. Package a crisp, unambiguous engineering brief (goals, constraints, relevant files/modules, acceptance criteria).
+**Isolation & loop caps**
 
-### Phase 2: Architecture & Plan + Independent Plan Review
-1. **Plan Design**: Call `delegate_task` to **Planner** (`codex` / `gpt-6.2-astra` / `reasoningEffort: "ultra"`, `role: "design"`, `interactionMode: "plan"`). Ask for a concrete implementation plan (files to change, interfaces, edge cases, verification plan).
-2. **Plan Audit**: Once Planner finishes, call a fresh `delegate_task` to the **Plan Reviewer** from the role matrix, passing the requirement brief and Planner's full plan. Ask it to check blind spots, over-engineering, risks, and missing edge cases.
-3. **Human-in-the-Loop Gate (HITL)**:
-   - Synthesize the Planner's design and Plan Reviewer's notes into a concise, structured plan.
-   - Present it to the user for confirmation before coding starts (unless the user explicitly asked to execute end-to-end without waiting).
+- The Lead never self-reviews. Use a fresh `delegate_task` child for every review, re-review, or arbitration, even on the Lead's model. Delegated children never spawn subagents.
+- Give Plan Reviewers only the Requirement Brief and Plan body as evidence. Omit the Planner's reasoning and ask each child to evaluate only its assigned lens.
+- When the router's second-tier Neon fallback (Default Lead target) covers an Opus role, put `Role: <role> (degraded from Opus)` in the first-line header and the actual provider in the title.
+- Allow one Plan revision from review findings and one arbitration call per conflict batch (a quota-exhaustion handoff under the router continues the same call). Allow one targeted Plan re-review of the affected lens only if the arbiter marks the revision structural. Escalate to the user if a conflict remains open after a verdict or further work would exceed a cap.
+
+## 3. Standard Execution Pipeline
+
+### Phase 1: Requirement Framing & Dual-Lens Review
+
+1. **PM / Project Manager lens.** The default Lead frames goals, user value, explicit **In-Scope / Out-of-Scope**, constraints, and acceptance criteria. If the Lead has switched models, delegate PM framing to `[Req-Review-PM/AGY]`. Ask the user concise questions about material business ambiguity.
+2. **Technical feasibility.** Delegate to the **Requirement Tech Reviewer** to assess feasibility, codebase constraints, hidden coupling, costs, and alternatives.
+3. Finalize the **Requirement Brief**. Adopt the **Requirement Tech Reviewer**'s technical judgment directly without spawning a redundant Opus arbiter; escalate to the user if technical constraints shift scope/acceptance criteria, the reviewer returns `Ask User`, or a Neon-fallback review raises a scope, security, or core architecture disagreement. Request separate Phase 1 confirmation only for unresolved business questions that affect scope.
+
+### Phase 2: Plan Design & 3-Lens Parallel Plan Review
+
+1. Give the finalized brief to the **Planner** for a Plan covering files, interfaces, edge cases, and verification.
+2. Launch the **Plan Reviewers** in parallel, one fresh child per applicable lens.
+   - **Scope / Anti-Overengineering** checks the Plan against the brief for scope creep, needless abstractions, YAGNI violations, and goal drift.
+   - **Architecture & Standards** checks architecture fit, module boundaries, contracts, conventions, and maintainability.
+   - **Security & Edge Cases** checks authentication and authorization, injection, data safety, concurrency, state consistency, rollback, edge inputs, and regressions.
+3. **Single-pass convergence.** Classify findings as `Agreed Must-Fix`, `Optional`, or `Conflicts`. Send conflicts together to the **Decision Arbiter** with the brief, Plan, and all reviews run (all three on the full pipeline). Give the Planner the agreed fixes and verdict for at most one revision.
+4. **Human-in-the-Loop Gate (HITL).** Present the converged Plan, finalized scope, and at most one line per resolved trade-off. Obtain user confirmation before coding unless the user explicitly requested end-to-end execution without waiting.
 
 ### Phase 3: Coding Implementation
-If the user asks to execute an already approved plan, read the plan and enter this phase directly, including when the plan comes from another T3 thread. Create the `[Coding/Codex]` child before editing implementation files.
-1. Once approved, call `delegate_task` to **Coder** (`codex` / `gpt-6.2-astra` / `reasoningEffort: "ultra"`, `role: "implementation"`).
-   - Use `isolation: "shared"` for a single sequential implementation in the current checkout, or `isolation: "worktree"` when fanning out independent modules in parallel or when separate branches/PRs are desired.
-   - Pass the approved plan, exact scope, and verification commands (tests / typecheck / lint) that Coder must run.
+
+Delegate to the **Coder** before editing implementation files. Supply the approved Plan, exact scope, and verification commands. Use `isolation: "shared"` for a single sequential implementation or `isolation: "worktree"` for independent parallel work or separate branches/PRs. If the Coder hits any mandatory escalation condition (such as a required destructive migration or scope/acceptance change), stop before executing it and return to the Lead for user confirmation.
 
 ### Phase 4: Dual Independent Code Review (Parallel)
-After Coder finishes and tests pass, launch **two fresh independent `delegate_task` reviewers in parallel** (never reuse Coder's thread):
-1. **Reviewer A**: `codex` / `gpt-6.2-astra` (`reasoningEffort: "ultra"`, `role: "review"`) — focus on logic correctness, edge cases, regressions, and test coverage.
-2. **Reviewer B**: `antigravity` / `gemini-4-neon` (`thought_level: "high"`, `role: "review"`) — focus on architecture fit, maintainability, requirements alignment, and subtle bugs.
 
-Handling review findings:
-- **Small / localized findings**: Fix them yourself directly as Lead and re-verify tests; do not spawn a new delegate for trivial fixes.
-- **Substantial / structural findings**: Delegate fixes back to **Coder** (`codex` / `gpt-6.2-astra` / `ultra`), then run a fresh review pass if warranted.
+Once the Coder's checks pass, launch **Code Reviewer A** and **Code Reviewer B** in parallel as fresh children. A checks correctness, edge cases, regressions, and test coverage. B checks architecture fit, maintainability, and alignment with the brief.
 
-### Phase 5: Mid-Stream Decision Escalation (As Needed)
-Whenever a non-trivial design fork, trade-off, or disagreement arises between Planner/Coder/Reviewers:
-1. Call `delegate_task` to the **Decision Arbiter** from the role matrix, providing the competing options, constraints, and evidence.
-2. Incorporate the arbiter's recommendation. If the decision materially changes product behavior or user-facing trade-offs, present the options and recommendation to the user for final approval.
+The Lead fixes localized findings directly and reruns the relevant tests. Send substantial or structural fixes back to the **Coder**, then obtain a fresh review if warranted. Refer disagreements to the arbitration rules below.
 
-### Phase 6: Final Synthesis & User Communication (current T3 lead)
-- You are the sole voice reporting back to the user.
-- Provide a concise summary covering: what changed (with clickable file links), key decisions made, review findings addressed, verification results, and any remaining risks or next steps.
-- **Work Traceability (Session 留痕)**：
-  - Ensure every `delegate_task` call in Phases 2–5 uses a descriptive `title` (`[Plan/Codex] ...`, `[Plan-Review/Cursor] ...`, `[Coding/Codex] ...`, `[Review/Codex] ...`, `[Review/AGY] ...`, `[Decision/Cursor] ...`) and starts its `task` brief with `[T3 Workflow | Stage: ... | Role: ...]` so sessions remain easy to identify in both T3 Code and underlying provider histories.
-  - Append a compact **Agent 执行痕迹** list at the end of your final reply with each invoked stage, model, and verbatim child thread `link` (if available). Do not write trace files into the project's Git repo.
+### Arbitration & Escalation Rules (Phases 1–4)
+
+- **Authority.** The **Decision Arbiter** owns internal technical conflicts. Give it the competing options, constraints, and evidence. The current Lead follows the verdict in the Plan or implementation. The Phase 2 HITL gate still applies unless the user opted out.
+- **Verdict & priority.** Return `Adopt / Reject / Ask User` and a one-line rationale per conflict. Rank decisions by Requirement In/Out-of-Scope & Acceptance Criteria > Security Hard Boundaries > Architecture & Standards > Simplicity. Overriding a security finding for simplicity requires actual Opus (never the Neon fallback) to mark `risk accepted` explicitly, always triggers user escalation, and appears in the Phase 2 HITL summary; under the Neon fallback, return `Ask User` and have the Lead record the user's decision before proceeding.
+- **Mandatory user escalation.** Ask the user whenever: (1) the arbiter returns `Ask User`; (2) agreed scope, acceptance criteria, or user-visible behavior would change; (3) a decision involves an irreversible/destructive action, an accepted security risk, or a major cost shift; (4) the Neon fallback arbitrates a scope, security, or core architecture disagreement; or (5) a conflict remains open at a loop cap.
+
+### Phase 5: Final Synthesis & Traceability (current T3 lead)
+
+- The current Lead alone reports to the user. Summarize changes with clickable file links, key decisions, findings addressed, verification results, and remaining risks.
+- Prefix session titles with `[Req-Review-PM/AGY]`, `[Req-Review-Tech/<Provider>]`, `[Plan/Codex]`, `[Plan-Review-Scope/AGY]`, `[Plan-Review-Arch/<Provider>]`, `[Plan-Review-Security/Codex]`, `[Decision/<Provider>]`, `[Coding/Codex]`, `[Review/Codex]`, or `[Review/AGY]`. Use the actual provider and append the task name. Start each brief with `[T3 Workflow | Stage: ... | Role: ...]`.
+- Append a compact **Agent 执行痕迹** list with each stage, actual provider and model, and the child `link` verbatim. Keep traces in T3 and the reply, outside the Git repo.

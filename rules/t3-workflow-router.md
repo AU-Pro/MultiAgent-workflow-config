@@ -6,14 +6,17 @@
 
 - 新会话默认由 AGY（`antigravity / gemini-4-neon`，`thought_level=high`）接需求、分发任务和汇总结果。主 Agent 以 T3 当前线程实际选中的 provider 和模型为准。
 - 用户在选择器或对话里主动换主 Agent 时，由选中的 Agent 接手同一套工作流。若用户在对话中指定新主 Agent，通过 T3 支持的线程模型切换在下一轮接续。以实际运行记录确认切换，保留已批准的计划、现有子会话和未完成事项。
-- 主模型额度耗尽时，优先使用用户当次指定的备用模型。Cursor Opus 5.5 medium 按下文专用规则接续。其他主模型采用 T3 的通用额度备用模型（本机默认 Codex `gpt-6.2-astra` / `medium`）。若主线程已停止，由 T3 或用户切换后接续。核对已有子任务与产物，从未完成步骤继续。
+- 主模型额度耗尽时，优先使用用户当次指定的备用模型。Cursor Opus 5.5 medium（含已进入该接续链的 AGY Opus 5.5 medium）按下文专用规则接续。其他主模型采用 T3 的通用额度备用模型（本机默认 Codex `gpt-6.2-astra` / `medium`）。若主线程已停止，由 T3 或用户切换后接续。核对已有子任务与产物，从未完成步骤继续。
 - 工程编码固定委派给 Codex `gpt-6.2-astra` / `ultra`，包括主控恰好也是 Codex 的情况。各阶段模型或独立审查安排仅按用户明确要求变更。分发前核实可用性，目标不可用时说明卡在哪个角色。
 
-### Cursor Opus 5.5 medium 额度用尽
+### Cursor Opus 5.5 medium 三级额度接续
 
-- 主控或子任务使用 Cursor `claude-opus-5-5` / `effort=medium`，且 T3 或 Cursor 明确报告对应额度用尽时，由 AGY（`antigravity`）的 Claude Opus 5.5 medium 接续同一角色。网络错误、登录失败和普通限流按原故障处理。
-- 接续前查询 `orchestrator_capabilities` 中 AGY 实例自己的模型目录，使用它公布的模型 ID 和 medium 选项，或明确标为 Medium 的对应型号。若该实例未提供精确目标，告知用户当前无法接续，等待目标可用或用户指定其他选择。
-- 子任务已有可用结果时先保留，只把剩余工作、原角色及原交互模式交给新的 AGY 子会话。子会话标题和交付记录填写实际执行的 Provider。
+凡指定 Cursor `claude-opus-5-5` / `effort=medium` 的角色均适用，包括主控、需求技术审视、架构与规范评审和冲突裁决。
+
+- **一级降级**：T3 或 Cursor 明确报告对应额度用尽时，查询 `orchestrator_capabilities` 中 AGY（`antigravity`）实例的模型目录（有省略时按 `opus` 定向查询）。由 AGY 的 Claude Opus 5.5 medium 接续同一角色，模型 ID 和 medium 档位以目录为准（如 `thought_level=medium`，或明确标为 Medium 的型号）。
+- **二级降级**：进入本链后，若目录查询成功但缺少精确目标，或 AGY 也明确报告 Opus 5.5 medium 额度用尽，则由 AGY `gemini-4-neon`（`thought_level=high`）接续同一角色；子任务首行的角色写作 `Role: <role> (degraded from Opus)`。若该兜底目标也不可用或额度耗尽，则停止并询问用户。
+- **故障边界**：网络错误、登录失败、目录查询失败和普通限流按原故障处理，不触发降级。
+- **子任务续接**：保留已有可用结果，只将剩余工作交给新建的独立子会话，沿用原角色与交互模式。因确认额度用尽触发的续接计入原次调用，不额外消耗重试或裁决上限。标题和交付记录填写实际执行的 Provider。
 
 ## 收到请求时
 
@@ -29,6 +32,6 @@
 
 ## 分发与交付
 
-首次委派前调用一次 `orchestrator_capabilities`。使用 T3 的 `delegate_task` 并显式传目标 provider、模型和推理选项。实现和各轮独立审查各有自己的子会话。按 `[阶段/Provider] 任务名` 命名，任务首行写 `[T3 Workflow | Stage: ... | Role: ...]`。例如编码使用 `[Coding/Codex]`，两路审查分别使用 `[Review/Codex]` 和 `[Review/AGY]`。
+首次委派前调用一次 `orchestrator_capabilities`。使用 T3 的 `delegate_task` 并显式传目标 provider、模型和推理选项。实现和各轮独立审查各有自己的子会话。子会话按 `[阶段/Provider] 任务名` 命名，任务首行写 `[T3 Workflow | Stage: ... | Role: ...]`，具体阶段标题见对应 Skill。
 
 由实际主控向用户交付结果，并附已运行阶段、实际模型及 T3 返回的子会话链接。个人编排和运行痕迹保存在 T3 与本机个人配置中。
