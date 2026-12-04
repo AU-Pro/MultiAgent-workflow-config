@@ -10,7 +10,7 @@ description: >-
 ## 0. Mandatory Pre-Flight Guard (Must Check First)
 
 - Verify that you are running inside **T3 Code** as the **top-level lead thread** and that `delegate_task` + `orchestrator_capabilities` are available in your tool list.
-- If `delegate_task` is NOT present (e.g. standalone Antigravity / Codex / Cursor session) OR if you are a delegated child agent: **STOP using this skill immediately** and proceed with standard direct engineering work.
+- If you are in a standalone client (Antigravity / Codex / Cursor outside T3 Code) OR a delegated child agent: **STOP using this skill immediately** and proceed with standard direct engineering work. If you are the T3 Code top-level lead and `delegate_task` is unavailable for an image generation or editing request, explain why and ask the user instead of generating images with AGY or Cursor.
 - **Runtime Override Rule**: Any explicit instruction from the user in the current conversation (e.g., changing a model, skipping Plan/Review, skipping approval pause, working directly) overrides the defaults below for this thread only.
 
 ---
@@ -28,6 +28,7 @@ A target named after a role means the default shown in its row, even if that rol
 | **Planner (方案设计)** | `codex` / `gpt-6.2-astra` / `{"reasoningEffort": "ultra"}` | `role: "design"`, `interactionMode: "plan"` |
 | **Plan Reviewers (三视角方案评审)** | Scope / Anti-Overengineering → Default Lead target · Architecture & Standards → Requirement Tech Reviewer target · Security & Edge Cases → Planner target | Three independent children in parallel, each with `role: "review"`, `interactionMode: "plan"`. |
 | **Coder (编码实现)** | Planner target | `role: "implementation"`, `interactionMode: "default"` |
+| **Image Generator (生图)** | Planner target | Fresh child, `role: "design"`, `interactionMode: "default"`. Delegate all image generation and editing here. Never use AGY (including its native `image-generator`) or Cursor for this role. |
 | **Code Reviewer A (Codex 审查)** | Planner target | Fresh child, `role: "review"` |
 | **Code Reviewer B (AGY 审查)** | Default Lead target | Fresh child, `role: "review"` |
 | **Decision Arbiter (冲突裁决)** | Requirement Tech Reviewer target | `role: "design"`, `interactionMode: "plan"` |
@@ -36,7 +37,8 @@ Follow the router for confirmed quota exhaustion. If a required target is missin
 
 ## 2. Task Sizing & Isolation Guards
 
-- **Trivial, clear-intent single-point edit** (no permission, security, or user-visible behavior change) — handle directly as Lead.
+- **Trivial, clear-intent single-point edit** (no image generation or editing, and no permission, security, or user-visible behavior change) — handle directly as Lead.
+- **Image-only asset request** — delegate directly to **Image Generator** (`[Image/Codex]`) without running the full plan or code-review pipeline.
 - **Small/medium change with clear scope and no architectural impact** — skip Requirement Tech Review and use only the Architecture & Standards Plan Reviewer. Keep the Phase 2 HITL gate, Coder delegation, and dual code reviews.
 - **Standard / complex change** — run the full pipeline below.
 - **Approved plan** (including from another thread) — verify the plan and target workspace, then enter Phase 3 directly with `[Coding/Codex]`.
@@ -68,13 +70,13 @@ Follow the router for confirmed quota exhaustion. If a required target is missin
 
 ### Phase 3: Coding Implementation
 
-Delegate to the **Coder** before editing implementation files. Supply the approved Plan, exact scope, and verification commands. Use `isolation: "shared"` for a single sequential implementation or `isolation: "worktree"` for independent parallel work or separate branches/PRs. If the Coder hits any mandatory escalation condition (such as a required destructive migration or scope/acceptance change), stop before executing it and return to the Lead for user confirmation.
+Delegate to the **Coder** before editing implementation files. Supply the approved Plan, exact scope, and verification commands. Use `isolation: "shared"` for a single sequential implementation or `isolation: "worktree"` for independent parallel work or separate branches/PRs. When the work also requires generating or editing image assets, delegate asset creation/editing to a separate **Image Generator** (`[Image/Codex]`) child and have **Coder** integrate the finished assets rather than bundling image generation into `[Coding/Codex]` or doing it as Lead. If the Coder hits any mandatory escalation condition (such as a required destructive migration or scope/acceptance change), stop before executing it and return to the Lead for user confirmation.
 
 ### Phase 4: Dual Independent Code Review (Parallel)
 
 Once the Coder's checks pass, launch **Code Reviewer A** and **Code Reviewer B** in parallel as fresh children. A checks correctness, edge cases, regressions, and test coverage. B checks architecture fit, maintainability, and alignment with the brief.
 
-The Lead fixes localized findings directly and reruns the relevant tests. Send substantial or structural fixes back to the **Coder**, then obtain a fresh review if warranted. Refer disagreements to the arbitration rules below.
+The Lead fixes localized non-image findings directly and reruns the relevant tests. Delegate any image generation or editing rework to **Image Generator** (`[Image/Codex]`). Send substantial or structural code fixes back to the **Coder**, then obtain a fresh review if warranted. Refer disagreements to the arbitration rules below.
 
 ### Arbitration & Escalation Rules (Phases 1–4)
 
@@ -85,5 +87,5 @@ The Lead fixes localized findings directly and reruns the relevant tests. Send s
 ### Phase 5: Final Synthesis & Traceability (current T3 lead)
 
 - The current Lead alone reports to the user. Summarize changes with clickable file links, key decisions, findings addressed, verification results, and remaining risks.
-- Prefix session titles with `[Req-Review-PM/AGY]`, `[Req-Review-Tech/<Provider>]`, `[Plan/Codex]`, `[Plan-Review-Scope/AGY]`, `[Plan-Review-Arch/<Provider>]`, `[Plan-Review-Security/Codex]`, `[Decision/<Provider>]`, `[Coding/Codex]`, `[Review/Codex]`, or `[Review/AGY]`. Use the actual provider and append the task name. Start each brief with `[T3 Workflow | Stage: ... | Role: ...]`.
+- Prefix session titles with `[Req-Review-PM/AGY]`, `[Req-Review-Tech/<Provider>]`, `[Plan/Codex]`, `[Plan-Review-Scope/AGY]`, `[Plan-Review-Arch/<Provider>]`, `[Plan-Review-Security/Codex]`, `[Decision/<Provider>]`, `[Coding/Codex]`, `[Image/Codex]`, `[Review/Codex]`, or `[Review/AGY]`. Use the actual provider and append the task name. Start each brief with `[T3 Workflow | Stage: ... | Role: ...]`.
 - Append a compact **Agent 执行痕迹** list with each stage, actual provider and model, and the child `link` verbatim. Keep traces in T3 and the reply, outside the Git repo.
