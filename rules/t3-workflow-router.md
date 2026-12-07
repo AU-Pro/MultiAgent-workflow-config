@@ -7,12 +7,12 @@
 - 新会话默认由 AGY（`antigravity / gemini-4-neon`，`thought_level=high`）接需求、分发任务和汇总结果。主 Agent 以 T3 当前线程实际选中的 provider 和模型为准。
 - 用户在选择器或对话里主动换主 Agent 时，由选中的 Agent 接手同一套工作流。若用户在对话中指定新主 Agent，通过 T3 支持的线程模型切换在下一轮接续。以实际运行记录确认切换，保留已批准的计划、现有子会话和未完成事项。
 - 主模型额度耗尽时，优先使用用户当次指定的备用模型。Cursor Opus 5.5 medium（含已进入该接续链的 AGY Opus 5.5 medium）按下文专用规则接续。其他主模型采用 T3 的通用额度备用模型（本机默认 Codex `gpt-6.2-astra` / `medium`）。若主线程已停止，由 T3 或用户切换后接续。核对已有子任务与产物，从未完成步骤继续。
-- 工程编码固定委派给 Codex `gpt-6.2-astra` / `ultra`，包括主控恰好也是 Codex 的情况。各阶段模型或独立审查安排仅按用户明确要求变更。分发前核实可用性，目标不可用时说明卡在哪个角色。
+- 工程编码默认委派给独立的 `[Coding/Codex]`（`codex` / `gpt-6.2-astra` / `ultra`），核心逻辑和复杂改动由它负责，即使主控也是 Codex。范围明确的 React/TypeScript 界面、样式动画、小缺陷或细节调整可交给 `[Coding/Cursor]`，评审发现的局部非图片问题交给 `[Fix/Cursor]`，两者均用 `cursor` / `grok-4.7` / `high`。Codex 和 Cursor 分工时须交接接口和验证结果。凡 Cursor 在任何角色编写或修改了交付代码（包括 `[Coding/Cursor]`、`[Fix/Cursor]`，以及 Cursor 主控直接修改交付代码），最终集成版本须经独立的 `[Review/Codex]` 返回 `Acceptance: Pass @ <version>`。分发前核实目标可用性，无适用接续规则时说明受影响角色并询问用户。
 - 工程、文档、个人任务中的生图和独立生图请求（生成或编辑图片，包括配图、海报、插画等视觉素材），一律委派给独立的 `[Image/Codex]` 子会话，使用 Codex `gpt-6.2-astra` / `ultra`。即使主控是 Codex 也须委派。除非用户在当前对话明确覆盖生图规则，禁用 AGY（含主控直接生图和内置 `image-generator`）及 Cursor。分发前核实目标可用性，不可用时说明原因并询问用户，禁止自行回退。
 
 ### Cursor Opus 5.5 medium 三级额度接续
 
-凡指定 Cursor `claude-opus-5-5` / `effort=medium` 的角色均适用，包括主控、需求技术审视、架构与规范评审和冲突裁决。
+凡明确指定 Cursor `claude-opus-5-5` / `effort=medium` 的角色均适用，包括选用该档的主控、冲突裁决，以及闭合判定选中 Opus 档的架构与规范评审。架构与规范只有一条闭合判定：`[Plan-Review-Arch/Cursor]`（`cursor` / `grok-4.7` / `reasoning_effort=xhigh`）只用于范围明确且无架构影响的小改动；其余改动——凡有架构影响（立项时已知或中途发现）或任何中大型、复杂改动——都从 Cursor Opus 5.5 medium 进入下面的三级额度接续，标题为 `[Plan-Review-Arch/<Provider>]`。简化流程中途发现架构影响时，将该视角升级到这条接续链，并补上范围与安全两个方案评审视角，跑满三视角评审。
 
 - **一级降级**：T3 或 Cursor 明确报告对应额度用尽时，查询 `orchestrator_capabilities` 中 AGY（`antigravity`）实例的模型目录（有省略时按 `opus` 定向查询）。由 AGY 的 Claude Opus 5.5 medium 接续同一角色，模型 ID 和 medium 档位以目录为准（如 `thought_level=medium`，或明确标为 Medium 的型号）。
 - **二级降级**：进入本链后，若目录查询成功但缺少精确目标，或 AGY 也明确报告 Opus 5.5 medium 额度用尽，则由 AGY `gemini-4-neon`（`thought_level=high`）接续同一角色；子任务首行的角色写作 `Role: <role> (degraded from Opus)`。若该兜底目标也不可用或额度耗尽，则停止并询问用户。
@@ -29,7 +29,7 @@
 | PRD、纪要、周报、技术文档和对外文稿 | `t3-doc-workflow/SKILL.md` |
 | 个人调研、学习计划、信息整理、轻量脚本和独立生图请求 | `t3-personal-workflow/SKILL.md` |
 
-用户要求执行已有方案时，先核对该方案和目标工作区，直接进入编码委派。若方案尚有需要用户拍板的关键选择，才回到相应规划步骤。简单问答、意图清楚的微小单点编辑或明确要求主控直接处理的任务可直接完成。涉及生图时，仍按上述规则委派 `[Image/Codex]`。
+用户要求执行已批准的方案时，先核对方案和目标工作区，直接进入编码阶段，按改动范围委派给 `[Coding/Codex]`、`[Coding/Cursor]` 或两者分工。若方案尚有需要用户拍板的关键选择，才回到相应规划步骤。主控可直接回答简单问题，或处理意图明确、不影响行为、权限、安全或图片的单点编辑，如改正注释或文档错字、调整空白。局部代码修复按工程 Skill 分派，编码阶段可用 `[Coding/Cursor]`，评审后的局部非图片修复用 `[Fix/Cursor]`。Cursor 主控直接修改交付代码时同样适用上面的 Codex 验收。涉及生图时，仍按上述规则委派 `[Image/Codex]`。
 
 ## 分发与交付
 

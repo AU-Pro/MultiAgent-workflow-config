@@ -33,11 +33,27 @@ class InstallTests(unittest.TestCase):
             hooks = user / ".cursor/hooks.json"
             hooks.parent.mkdir()
             hooks.write_text(json.dumps({"version": 1, "hooks": {"sessionStart": [{"command": "my-hook"}]}}))
+            private = state / "personal-workflow"
+            private.mkdir(parents=True)
+            legacy_sentence = "执行已有开发计划时，按工程工作流直接创建独立的 [Coding/Codex] 编码子会话。"
+            (private / "entry.md").write_text(
+                "# T3 个人工作流\n\n"
+                "在 T3 Code 顶层对话中，收到工程、文档或个人工作请求时，先读取 "
+                "`legacy-router`，再从 `legacy-skills` 读取对应的 SKILL.md。"
+                f"{legacy_sentence}"
+                "这些规则适用于所选主 Agent。受委派的子会话直接完成分配的任务。\n",
+                encoding="utf-8",
+            )
+            self.assertIn(legacy_sentence, (private / "entry.md").read_text(encoding="utf-8"))
 
             plan, _, unsupported = install.configure(state, user)
             self.assertFalse(unsupported)
             plan.apply()
             private = state / "personal-workflow"
+            entry = (private / "entry.md").read_text(encoding="utf-8")
+            self.assertIn("核对范围后直接进入编码阶段，按分工委派独立的编码子会话", entry)
+            self.assertNotIn(legacy_sentence, entry)
+            self.assertNotIn("直接创建独立的 [Coding/Codex]", entry)
             profile, = (state / "providers/antigravity").iterdir()
             self.assertTrue((profile / "config/GEMINI.md").samefile(private / "entry.md"))
             for name in install.SKILL_NAMES:

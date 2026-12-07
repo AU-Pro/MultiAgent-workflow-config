@@ -8,9 +8,11 @@
 
 已有备用设置会保留。首次安装的额度备用主 Agent 为 Codex `gpt-6.2-astra`（medium）。T3 为新会话选默认模型时，如果观测到适用额度窗口已用满，且备用模型可用，就会选用备用。项目的显式设置和用户当次选定的模型仍按 T3 的优先级生效。运行中的主会话若已因限额停止，可以在原线程选择备用模型后继续。交接时核对已有产物与子会话，避免重复派工。
 
-工程编码与所有生图任务均固定使用独立的 Codex `gpt-6.2-astra`（ultra）子会话。生图禁用 AGY（含内置 `image-generator`）和 Cursor。主控切换不改变编码、生图和审查的分工。
+工程编码默认由独立的 Codex `gpt-6.2-astra`（ultra）承担，核心逻辑和复杂改动交给 Codex。范围明确的 React/TypeScript 界面、样式动画和小修可交给 Cursor `grok-4.7`（high），评审发现的局部非图片问题也由它修复。两者分工时交接接口与验证结果。凡 Cursor 在任何角色编写或修改了交付代码（包括 `[Coding/Cursor]`、`[Fix/Cursor]`，以及 Cursor 主控直接修改交付代码），最终集成版本须经独立的 `[Review/Codex]` 返回 `Acceptance: Pass @ <version>`。
 
-所有指定 Cursor Claude Opus 5.5（medium）的角色都沿用同一条额度切换规则，包括主控、需求技术审视、架构与规范评审和冲突裁决。T3 或 Cursor 明确报告该档额度用尽后，先查 AGY 实例的模型目录（有省略时按 `opus` 定向查询），用目录公布的 Claude Opus 5.5（medium）型号和档位接手。若 AGY 也明确报告该档额度用尽，或目录缺少精确型号或档位，再由 AGY `gemini-4-neon`（high）接手；若兜底目标也不可用或额度耗尽，则停止并询问用户。网络错误、登录失败、目录查询失败和普通限流仍按原故障处理。
+所有生图任务均委派给独立的 `[Image/Codex]` 子会话，使用 Codex `gpt-6.2-astra`（ultra）。生图禁用 AGY（含内置 `image-generator`）和 Cursor。主控切换后沿用上述分工。
+
+选用 Cursor Claude Opus 5.5（medium）的主控、冲突裁决，以及闭合判定选中 Opus 档的架构与规范评审，都沿用同一条额度切换规则。该判定是闭合的：`[Plan-Review-Arch/Cursor]`（`cursor` / `grok-4.7` / `reasoning_effort=xhigh`）只用于范围明确且无架构影响的小改动；其余改动——凡有架构影响（立项时已知或中途发现）或任何中大型、复杂改动——都从 Cursor Opus 5.5 medium 进入三级额度接续，标题为 `[Plan-Review-Arch/<Provider>]`。简化流程中途发现架构影响时，将该视角升级到这条接续链，并补上范围与安全两个方案评审视角，跑满三视角评审。T3 或 Cursor 明确报告该档额度用尽后，先查 AGY 实例的模型目录（有省略时按 `opus` 定向查询），用目录公布的 Claude Opus 5.5（medium）型号和档位接手。若 AGY 也明确报告该档额度用尽，或目录缺少精确型号或档位，再由 AGY `gemini-4-neon`（high）接手。若兜底目标也不可用或额度耗尽，则停止并询问用户。网络错误、登录失败、目录查询失败和普通限流仍按原故障处理。
 
 子任务切换时保留已有结果，新建独立子会话沿用原角色和交互模式完成剩余工作，并计入原次调用。由 Neon 兜底时，在任务首行的角色后标注 `(degraded from Opus)`。标题与交付记录使用实际执行的 Provider。
 
@@ -18,8 +20,8 @@
 
 | 工作 | 执行安排 |
 | --- | --- |
-| 工程 | 标准与复杂改动：PM 梳理目标与范围，Opus 审视技术可行性 → Codex Astra ultra 设计方案 → 三路并行评审（AGY 查过度设计、Opus 查架构与规范、Astra 查安全与边界）→ 有分歧时由 Opus 裁决，主控据此收敛方案 → 用户确认 → Codex Astra ultra 编码 → Codex Astra ultra 与 AGY Neon high 各自独立审查。中小改动可跳过需求技术审视并仅保留架构与规范评审；内部冲突按裁决推进，仅在裁决要求询问用户或涉及范围变化、重大风险等需用户拍板的情况时请示。 |
-| 执行已批准的开发计划 | 主控核对原计划和工作区后直接创建 `[Coding/Codex]` 子会话。 |
+| 工程 | **需求与方案**由 PM 定范围、Grok 4.7 high 审视技术可行性、Codex Astra ultra 拟方案。完整流程并行评审三方面：AGY 查范围与过度设计，Codex 查安全与边界，架构与规范只用一条闭合判定——`[Plan-Review-Arch/Cursor]`（`cursor` / `grok-4.7` / `reasoning_effort=xhigh`）只用于范围明确且无架构影响的小改动；其余改动——凡有架构影响（立项时已知或中途发现）或任何中大型、复杂改动——走 Cursor Opus 5.5 medium 三级额度接续（Cursor Opus 5.5 medium → AGY Opus 5.5 medium → AGY `gemini-4-neon` `thought_level=high`），标题 `[Plan-Review-Arch/<Provider>]`。范围明确且无架构影响的小改动可跳过需求技术审视，方案评审只用该 Grok 档；中途发现架构影响时，把架构与规范升级到上述接续链，并补上范围与安全视角，跑满三视角评审。方案分歧由 Opus 裁决，收敛后交用户确认。<br>**编码与验收**按范围委派给 Codex、Cursor 或两者分工交接，由 `[Review/Codex]` 和 `[Review/Cursor]` 并行独立审查。局部非图片问题交给 `[Fix/Cursor]`。只要 Cursor 在任何角色写过或改过交付代码（含 `[Coding/Cursor]`、`[Fix/Cursor]` 和 Cursor 主控直接改代码），就须由 Codex 对最终集成版本给出 `Acceptance: Pass @ <version>`。交接与复审细则见[工程 Skill](skills/t3-eng-workflow/SKILL.md)。 |
+| 执行已批准的开发计划 | 主控核对原计划和工作区，直接按范围委派给 `[Coding/Codex]`、`[Coding/Cursor]` 或两者分工。分工时交接接口与验证结果。Cursor 在任何角色编写或修改交付代码（含主控直接改代码）时，由 Codex 验收最终集成版本。 |
 | 日常文档 | 当前主控定调，Codex Sol ultra 调研、起草，DeepSeek Pro 润色，主控交付。 |
 | 个人工作 | 简单问答直接处理。较重的调研、整理或脚本任务交给 Codex Sol ultra，长文总结按需交给 DeepSeek Pro。 |
 | 生图（跨工程 / 文档 / 个人任务） | 生成或编辑图片（含独立请求）默认委派给独立的 `[Image/Codex]` 子会话，使用 Codex `gpt-6.2-astra`（ultra），禁用 AGY 和 Cursor。 |
