@@ -14,10 +14,16 @@ from adapters.deepseek import overlay
 
 REPO = Path(__file__).resolve().parent
 SKILL_NAMES = ("t3-eng-workflow", "t3-doc-workflow", "t3-personal-workflow")
-DEFAULT_LEAD = {"instanceId": "antigravity", "model": "gemini-4-neon",
-                "options": [{"id": "thought_level", "value": "high"}]}
-QUOTA_LEAD = {"instanceId": "codex", "model": "gpt-6.2-astra",
-              "options": [{"id": "reasoningEffort", "value": "medium"}]}
+DEFAULT_LEAD = {
+    "instanceId": "antigravity",
+    "model": "gemini-4-neon",
+    "options": [{"id": "thought_level", "value": "high"}],
+}
+QUOTA_LEAD = {
+    "instanceId": "codex",
+    "model": "gpt-6.2-astra",
+    "options": [{"id": "reasoningEffort", "value": "medium"}],
+}
 
 
 def load_json(path, default):
@@ -80,10 +86,10 @@ def configure(state_dir, user_dir):
     change.link(skills, REPO / "skills")
     change.file(entry, (
         "# T3 个人工作流\n\n"
-        "在 T3 Code 顶层对话中，收到工程、文档或个人工作请求时，先读取 "
+        "在 T3 Code 顶层对话中，收到工程（含模式切换）、文档或个人工作请求时，先读取 "
         f"`{router}`，再从 `{skills}` 读取对应的 SKILL.md。"
-        "执行已有开发计划时，按工程工作流核对范围后直接进入编码阶段，按分工委派独立的编码子会话。"
-        "这些规则适用于所选主 Agent。受委派的子会话直接完成分配的任务。\n"
+        "工程模式及续接以路由为准。执行已批准的开发计划时，核对主控和工作区后直接进入编码阶段。"
+        "受委派的子会话直接完成分配的任务。\n"
     ))
     supported = []
     unsupported = []
@@ -155,7 +161,8 @@ def configure(state_dir, user_dir):
         manifest["entries"] = keep
         change.file(manifest_path, as_json(manifest))
 
-    settings["defaultModelSelection"] = DEFAULT_LEAD
+    if settings.get("defaultModelSelection") is None:
+        settings["defaultModelSelection"] = DEFAULT_LEAD
     if settings.get("fallbackModelSelection") is None:
         settings["fallbackModelSelection"] = QUOTA_LEAD
     if as_json(settings) != original_settings:

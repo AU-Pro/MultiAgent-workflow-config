@@ -2,31 +2,30 @@
 
 这份个人配置让 T3 主会话按任务读取工程、文档或个人工作 Skill。源文件保存在本仓库，安装入口位于本机 T3 数据目录。业务项目可以直接使用已有的团队规范。
 
-## 主 Agent 与额度切换
+## 在 T3 里切换开发工作流
 
-新会话默认由 AGY `gemini-4-neon`（high）与用户对话、分发任务和交付。用户在 T3 选择器里主动换模型，或在对话中明确要求换主 Agent 时，由新主 Agent 沿用同一条路由和当前任务进度。
+默认使用**常规混合**，各角色按分工选择模型。要让主控和全部工程角色统一用 Codex `gpt-6.3-astra`（`reasoningEffort=ultra`），可以用自己的话说。
 
-已有备用设置会保留。首次安装的额度备用主 Agent 为 Codex `gpt-6.2-astra`（medium）。T3 为新会话选默认模型时，如果观测到适用额度窗口已用满，且备用模型可用，就会选用备用。项目的显式设置和用户当次选定的模型仍按 T3 的优先级生效。运行中的主会话若已因限额停止，可以在原线程选择备用模型后继续。交接时核对已有产物与子会话，避免重复派工。
-
-工程编码默认由独立的 Codex `gpt-6.2-astra`（ultra）承担，核心逻辑和复杂改动交给 Codex。范围明确的 React/TypeScript 界面、样式动画和小修可交给 Cursor `grok-4.7`（high），评审发现的局部非图片问题也由它修复。两者分工时交接接口与验证结果。凡 Cursor 在任何角色编写或修改了交付代码（包括 `[Coding/Cursor]`、`[Fix/Cursor]`，以及 Cursor 主控直接修改交付代码），最终集成版本须经独立的 `[Review/Codex]` 返回 `Acceptance: Pass @ <version>`。
-
-所有生图任务均委派给独立的 `[Image/Codex]` 子会话，使用 Codex `gpt-6.2-astra`（ultra）。生图禁用 AGY（含内置 `image-generator`）和 Cursor。主控切换后沿用上述分工。
-
-选用 Cursor Claude Opus 5.5（medium）的主控、冲突裁决，以及闭合判定选中 Opus 档的架构与规范评审，都沿用同一条额度切换规则。该判定是闭合的：`[Plan-Review-Arch/Cursor]`（`cursor` / `grok-4.7` / `reasoning_effort=xhigh`）只用于范围明确且无架构影响的小改动；其余改动——凡有架构影响（立项时已知或中途发现）或任何中大型、复杂改动——都从 Cursor Opus 5.5 medium 进入三级额度接续，标题为 `[Plan-Review-Arch/<Provider>]`。简化流程中途发现架构影响时，将该视角升级到这条接续链，并补上范围与安全两个方案评审视角，跑满三视角评审。T3 或 Cursor 明确报告该档额度用尽后，先查 AGY 实例的模型目录（有省略时按 `opus` 定向查询），用目录公布的 Claude Opus 5.5（medium）型号和档位接手。若 AGY 也明确报告该档额度用尽，或目录缺少精确型号或档位，再由 AGY `gemini-4-neon`（high）接手。若兜底目标也不可用或额度耗尽，则停止并询问用户。网络错误、登录失败、目录查询失败和普通限流仍按原故障处理。
-
-子任务切换时保留已有结果，新建独立子会话沿用原角色和交互模式完成剩余工作，并计入原次调用。由 Neon 兜底时，在任务首行的角色后标注 `(degraded from Opus)`。标题与交付记录使用实际执行的 Provider。
-
-## 任务分工
-
-| 工作 | 执行安排 |
+| 你可以这样说 | 效果 |
 | --- | --- |
-| 工程 | **需求与方案**由 PM 定范围、Grok 4.7 high 审视技术可行性、Codex Astra ultra 拟方案。完整流程并行评审三方面：AGY 查范围与过度设计，Codex 查安全与边界，架构与规范只用一条闭合判定——`[Plan-Review-Arch/Cursor]`（`cursor` / `grok-4.7` / `reasoning_effort=xhigh`）只用于范围明确且无架构影响的小改动；其余改动——凡有架构影响（立项时已知或中途发现）或任何中大型、复杂改动——走 Cursor Opus 5.5 medium 三级额度接续（Cursor Opus 5.5 medium → AGY Opus 5.5 medium → AGY `gemini-4-neon` `thought_level=high`），标题 `[Plan-Review-Arch/<Provider>]`。范围明确且无架构影响的小改动可跳过需求技术审视，方案评审只用该 Grok 档；中途发现架构影响时，把架构与规范升级到上述接续链，并补上范围与安全视角，跑满三视角评审。方案分歧由 Opus 裁决，收敛后交用户确认。<br>**编码与验收**按范围委派给 Codex、Cursor 或两者分工交接，由 `[Review/Codex]` 和 `[Review/Cursor]` 并行独立审查。局部非图片问题交给 `[Fix/Cursor]`。只要 Cursor 在任何角色写过或改过交付代码（含 `[Coding/Cursor]`、`[Fix/Cursor]` 和 Cursor 主控直接改代码），就须由 Codex 对最终集成版本给出 `Acceptance: Pass @ <version>`。交接与复审细则见[工程 Skill](skills/t3-eng-workflow/SKILL.md)。 |
-| 执行已批准的开发计划 | 主控核对原计划和工作区，直接按范围委派给 `[Coding/Codex]`、`[Coding/Cursor]` 或两者分工。分工时交接接口与验证结果。Cursor 在任何角色编写或修改交付代码（含主控直接改代码）时，由 Codex 验收最终集成版本。 |
-| 日常文档 | 当前主控定调，Codex Sol ultra 调研、起草，DeepSeek Pro 润色，主控交付。 |
-| 个人工作 | 简单问答直接处理。较重的调研、整理或脚本任务交给 Codex Sol ultra，长文总结按需交给 DeepSeek Pro。 |
-| 生图（跨工程 / 文档 / 个人任务） | 生成或编辑图片（含独立请求）默认委派给独立的 `[Image/Codex]` 子会话，使用 Codex `gpt-6.2-astra`（ultra），禁用 AGY 和 Cursor。 |
+| 这个线程的开发工作流切到 6.3 Astra 模式。 | 只切换模式，后续工程任务沿用。 |
+| 开发全流程都用 6.3 Astra，继续执行刚才批准的计划。 | 切换后接着做，保留已有进度。 |
+| 仅这次修复用 6.3 Astra 模式，修好导出按钮。 | 只覆盖这项任务，做完、取消或终止后恢复之前的模式和主控。 |
+| 切回常规混合，继续上次的开发任务。 | 恢复开启前的主控选择和常规角色分工。 |
 
-每次通过 T3 委派时，子线程按 `[阶段/Provider]` 命名。主控在交付中附上实际运行模型和子线程链接。用户当次的明确要求优先。具体分工见 [路由规则](rules/t3-workflow-router.md)、[工程 Skill](skills/t3-eng-workflow/SKILL.md)、[文档 Skill](skills/t3-doc-workflow/SKILL.md) 和[个人工作 Skill](skills/t3-personal-workflow/SKILL.md)。
+模式只作用于当前线程的工程工作。讨论、引用、否定、要求开发这个功能或只为某个角色指定模型都不会切换。手动选了同款主控也不会自动开启。文档、个人任务和独立生图仍按各自 Skill 执行。
+
+主控已经匹配时可以直接开始。需要换主控时，T3 的新设置从下一轮生效，在同一线程回复“继续”即可。主控核实实际 Provider、模型和档位后再执行，恢复时也会核实。等待审批、重试或中断不会提前结束单次模式。Astra 模式下额度耗尽或目标不可用会提示你，禁止自动换模型或降档。
+
+## 工程分工
+
+两种模式共用[工程流程](skills/t3-eng-workflow/SKILL.md)。主控明确范围，安排方案设计和评审，确认后分工编码，交接接口和测试结果，再由两个独立子会话并行审查同一版本。已批准的计划核对工作区后直接进入编码。即使模型相同，生图、修复、审查、验收和裁决仍各用独立会话。
+
+- **常规混合**由实际主控协调。AGY Neon 负责产品和范围，Codex 6.2 Astra ultra 负责方案、核心编码、生图、安全评审与正确性验收，Cursor Grok high 负责技术审视、前端小修、局部修复和规范审查。范围明确且无架构影响的小改动由 Grok xhigh 评架构，其余架构评审和裁决用 Cursor Opus 5.5 medium，额度耗尽后按[路由规则](rules/t3-workflow-router.md)接续。Cursor 在任何角色改过交付代码都要验收最终版本。
+- **6.3 Astra**统一主控及全部 13 个子角色的模型和档位。前端与小修、局部修复或主控角色改过交付代码时，要验收最终版本。
+- **两种模式**都须解决双审的阻塞项，结构性返工也要验收。需要验收时由独立的 `[Review/Codex]` 给出 `Acceptance: Pass @ <version>`。交付附实际模型、档位和子会话链接。
+
+[文档 Skill](skills/t3-doc-workflow/SKILL.md)和[个人 Skill](skills/t3-personal-workflow/SKILL.md)分别规定调研、起草、润色和图片任务的分工。
 
 ## 本机安装
 
@@ -39,7 +38,7 @@ cd ~/.agents/MultiAgent-workflow-config
 ./install.sh --check
 ```
 
-默认数据目录是 `~/.t3/userdata`。自定义 T3 数据目录时传 `--base-dir /path/to/t3-base` 或设置 `T3CODE_HOME`。安装器合并当前 T3 配置，设置默认与额度备用主 Agent，并将三份 Skill 和路由链接到 `userdata/personal-workflow/`。同一命令可以重复运行。`--check` 只核对本机安装与仓库配置是否一致。
+默认数据目录是 `~/.t3/userdata`。自定义 T3 数据目录时传 `--base-dir /path/to/t3-base` 或设置 `T3CODE_HOME`。安装器分别保留已有的全局默认和额度备用主控。只补缺失的项，默认主控为 AGY `gemini-4-neon`（high），备用为 Codex `gpt-6.2-astra`（medium）。安装器将三份 Skill 和路由链接到 `userdata/personal-workflow/`。同一命令可以重复运行。`--check` 只核对本机安装与仓库配置是否一致。
 
 | T3 Provider | 如何加载共同入口 |
 | --- | --- |

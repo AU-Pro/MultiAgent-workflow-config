@@ -1,38 +1,57 @@
 # T3 顶层会话的个人工作流
 
-仅在本机 T3 Code 顶层对话、可调用 `orchestrator_capabilities` 和 `delegate_task` 时使用；若在 T3 Code 顶层对话中遇到生图任务但委派工具不可用，说明原因并询问用户，不由 AGY 或 Cursor 主控直接生图。接受其他 Agent 委派的子会话直接完成自己的任务。当前对话中用户指定的模型、步骤和交付范围优先。
-
-## 由谁对话和分发
-
-- 新会话默认由 AGY（`antigravity / gemini-4-neon`，`thought_level=high`）接需求、分发任务和汇总结果。主 Agent 以 T3 当前线程实际选中的 provider 和模型为准。
-- 用户在选择器或对话里主动换主 Agent 时，由选中的 Agent 接手同一套工作流。若用户在对话中指定新主 Agent，通过 T3 支持的线程模型切换在下一轮接续。以实际运行记录确认切换，保留已批准的计划、现有子会话和未完成事项。
-- 主模型额度耗尽时，优先使用用户当次指定的备用模型。Cursor Opus 5.5 medium（含已进入该接续链的 AGY Opus 5.5 medium）按下文专用规则接续。其他主模型采用 T3 的通用额度备用模型（本机默认 Codex `gpt-6.2-astra` / `medium`）。若主线程已停止，由 T3 或用户切换后接续。核对已有子任务与产物，从未完成步骤继续。
-- 工程编码默认委派给独立的 `[Coding/Codex]`（`codex` / `gpt-6.2-astra` / `ultra`），核心逻辑和复杂改动由它负责，即使主控也是 Codex。范围明确的 React/TypeScript 界面、样式动画、小缺陷或细节调整可交给 `[Coding/Cursor]`，评审发现的局部非图片问题交给 `[Fix/Cursor]`，两者均用 `cursor` / `grok-4.7` / `high`。Codex 和 Cursor 分工时须交接接口和验证结果。凡 Cursor 在任何角色编写或修改了交付代码（包括 `[Coding/Cursor]`、`[Fix/Cursor]`，以及 Cursor 主控直接修改交付代码），最终集成版本须经独立的 `[Review/Codex]` 返回 `Acceptance: Pass @ <version>`。分发前核实目标可用性，无适用接续规则时说明受影响角色并询问用户。
-- 工程、文档、个人任务中的生图和独立生图请求（生成或编辑图片，包括配图、海报、插画等视觉素材），一律委派给独立的 `[Image/Codex]` 子会话，使用 Codex `gpt-6.2-astra` / `ultra`。即使主控是 Codex 也须委派。除非用户在当前对话明确覆盖生图规则，禁用 AGY（含主控直接生图和内置 `image-generator`）及 Cursor。分发前核实目标可用性，不可用时说明原因并询问用户，禁止自行回退。
-
-### Cursor Opus 5.5 medium 三级额度接续
-
-凡明确指定 Cursor `claude-opus-5-5` / `effort=medium` 的角色均适用，包括选用该档的主控、冲突裁决，以及闭合判定选中 Opus 档的架构与规范评审。架构与规范只有一条闭合判定：`[Plan-Review-Arch/Cursor]`（`cursor` / `grok-4.7` / `reasoning_effort=xhigh`）只用于范围明确且无架构影响的小改动；其余改动——凡有架构影响（立项时已知或中途发现）或任何中大型、复杂改动——都从 Cursor Opus 5.5 medium 进入下面的三级额度接续，标题为 `[Plan-Review-Arch/<Provider>]`。简化流程中途发现架构影响时，将该视角升级到这条接续链，并补上范围与安全两个方案评审视角，跑满三视角评审。
-
-- **一级降级**：T3 或 Cursor 明确报告对应额度用尽时，查询 `orchestrator_capabilities` 中 AGY（`antigravity`）实例的模型目录（有省略时按 `opus` 定向查询）。由 AGY 的 Claude Opus 5.5 medium 接续同一角色，模型 ID 和 medium 档位以目录为准（如 `thought_level=medium`，或明确标为 Medium 的型号）。
-- **二级降级**：进入本链后，若目录查询成功但缺少精确目标，或 AGY 也明确报告 Opus 5.5 medium 额度用尽，则由 AGY `gemini-4-neon`（`thought_level=high`）接续同一角色；子任务首行的角色写作 `Role: <role> (degraded from Opus)`。若该兜底目标也不可用或额度耗尽，则停止并询问用户。
-- **故障边界**：网络错误、登录失败、目录查询失败和普通限流按原故障处理，不触发降级。
-- **子任务续接**：保留已有可用结果，只将剩余工作交给新建的独立子会话，沿用原角色与交互模式。因确认额度用尽触发的续接计入原次调用，不额外消耗重试或裁决上限。标题和交付记录填写实际执行的 Provider。
-
-## 收到请求时
-
-从同目录上一级的 `skills/` 读取下表对应的 `SKILL.md`。安装入口同时给出三个 Skill 的绝对目录，适用于没有 Skill 菜单的 Provider。
+仅本机 T3 Code 顶层对话使用。受委派的子会话只做分配的工作。按用户意图从 `../skills/` 读取对应 Skill，安装入口也提供绝对路径。
 
 | 任务 | 读取的 Skill |
 | --- | --- |
-| 工程设计、实现、重构、排错、多文件改动，以及执行另一会话中已批准的开发计划 | `t3-eng-workflow/SKILL.md` |
+| 工程模式切换、设计、实现、重构、排错、审查、执行已批准的开发计划 | `t3-eng-workflow/SKILL.md` |
 | PRD、纪要、周报、技术文档和对外文稿 | `t3-doc-workflow/SKILL.md` |
 | 个人调研、学习计划、信息整理、轻量脚本和独立生图请求 | `t3-personal-workflow/SKILL.md` |
 
-用户要求执行已批准的方案时，先核对方案和目标工作区，直接进入编码阶段，按改动范围委派给 `[Coding/Codex]`、`[Coding/Cursor]` 或两者分工。若方案尚有需要用户拍板的关键选择，才回到相应规划步骤。主控可直接回答简单问题，或处理意图明确、不影响行为、权限、安全或图片的单点编辑，如改正注释或文档错字、调整空白。局部代码修复按工程 Skill 分派，编码阶段可用 `[Coding/Cursor]`，评审后的局部非图片修复用 `[Fix/Cursor]`。Cursor 主控直接修改交付代码时同样适用上面的 Codex 验收。涉及生图时，仍按上述规则委派 `[Image/Codex]`。
+文档、个人任务及其配图、独立生图按各自 Skill 分工，不继承或改变工程模式。工程中的图片生成与编辑交给独立的生图角色。
+
+## 工程模式选择与续接
+
+本节是模式选择的唯一依据。默认**常规混合**。只有用户本人明确要求本线程的开发工作流整体切到 **6.3 Astra** 或恢复常规时才切换。按语义理解，讨论、引用、否定、要求实现此功能、只指定主控或单个角色都不切换。即使主控恰好运行同款模型也不推断模式。
+
+- 单独切换只处理切换并报告状态。随任务切换时，先核实主控再执行，包括已批准计划。模式持续到本线程用户再次切换。明确“仅本任务”时只覆盖当前或随附的工程任务，无任务时用于下一个工程任务。
+- 在本线程记录原始 `modelSelection`、长期模式、临时覆盖及其任务、待核实的切换方向和进度。保留已批准计划、已有子会话、产物、已用次数和下一步。等待审批、重试或中断时保留覆盖，续接先核对记录和新指令，从未完成处继续。
+- 用户对模型、步骤或范围的明确指令按指定范围优先，未指明时只覆盖本次请求。单角色例外只调整该角色，不改其他角色或线程模式。用户在选择器或对话中明确修改主控时，以新选择为准，勿用旧记录覆盖它。
+
+### 切换主控
+
+1. 用 `t3_thread_configure({})` 读取当前线程的 `modelSelection`（`instanceId`、`model` 和由 `{id, value}` 组成的 `options` 数组）。首次进入 Astra 前完整保存原选择，即使已经匹配。重复开启、重试和续接都沿用首次记录。临时覆盖另记覆盖前的模式和选择。只改本线程，不改全局主备。
+2. 进入或续接 Astra、恢复原选择或用户指定新主控时，对照实际运行记录核实 Provider 实例、模型和档位。当前选择和实际主控均匹配时直接继续。需切换时用 `t3_thread_configure` 写入目标，`options` 用对象。以下为进入 Astra 的参数。
+
+```json
+{"modelSelection": {"instanceId": "codex", "model": "gpt-6.3-astra", "options": {"reasoningEffort": "ultra"}}}
+```
+
+3. 写入仅在下一轮生效。记录待办并告知用户下一轮接续，本轮不执行工程任务或委派。下一轮重新读取并核对实际运行的三项，确认匹配后才执行。无法配置、无法核实或下一轮仍不匹配时，说明差异并询问用户，不能宣称切换成功。
+4. 切回常规时恢复首次保存的原选择。单次任务完成、取消或终止时恢复覆盖前的模式和选择。若终止时来不及恢复，下次可执行时优先处理。将原 `options` 数组逐项按 `id` 映射为 `value`，无选项传 `{}`，按上述步骤写回并核验，成功后才清除相应记录。原本就是常规且无待恢复选择时保持当前主控。
+
+### Astra 工程分发
+
+主控及工程 Skill 的全部 13 个子角色统一使用 Codex `gpt-6.3-astra`（`reasoningEffort=ultra`）。每次 `delegate_task` 均显式传以下参数，包括生图、修复、复审、验收、裁决和中断续接。额度耗尽或目标不可用时停止并询问用户，不走常规备用或 Opus 接续，不降档。
+
+```json
+{"target": {"providerInstanceId": "codex", "model": "gpt-6.3-astra", "options": {"reasoningEffort": "ultra"}}}
+```
+
+### 常规混合的主控与额度
+
+主控以线程实际选择为准，初始默认 AGY `gemini-4-neon`（`thought_level=high`）。主控额度耗尽时优先按用户当次指定的备用模型接续。下述 Opus 链以外的主控采用 T3 全局备用（初始为 Codex `gpt-6.2-astra` medium）。主线程已停止时由 T3 或用户切换后续接。
+
+**Cursor Opus 5.5 medium 三级额度接续**适用于指定 `cursor` / `claude-opus-5-5` / `effort=medium` 的角色，包括主控、裁决和工程 Skill 选中该档的架构评审。
+
+1. 仅当 T3 或 Cursor 明确报告该档额度耗尽，查询 `orchestrator_capabilities` 的 AGY（`antigravity`）模型目录，省略时按 `opus` 搜索。用目录中的 AGY Claude Opus 5.5 medium 接续，型号和档位以目录为准。
+2. 仅当目录查询成功但缺少精确目标，或链内 AGY Opus 5.5 medium 也明确耗尽，才用 AGY `gemini-4-neon`（`thought_level=high`）接续，任务首行标注 `Role: <role> (degraded from Opus)`。Neon 不可用或耗尽时停止并询问用户。
+3. 网络错误、登录失败、目录查询失败和普通限流按原故障处理，不触发降级。
 
 ## 分发与交付
 
-首次委派前调用一次 `orchestrator_capabilities`。使用 T3 的 `delegate_task` 并显式传目标 provider、模型和推理选项。实现和各轮独立审查各有自己的子会话。子会话按 `[阶段/Provider] 任务名` 命名，任务首行写 `[T3 Workflow | Stage: ... | Role: ...]`，具体阶段标题见对应 Skill。
+每线程首次委派前调用一次 `orchestrator_capabilities` 核实目标。缺工具、模型或档位且无适用接续规则时，说明原因与受影响角色并询问用户。禁止静默换模、降档或由主控直接生图。
 
-由实际主控向用户交付结果，并附已运行阶段、实际模型及 T3 返回的子会话链接。个人编排和运行痕迹保存在 T3 与本机个人配置中。
+每个角色使用独立的 `delegate_task`，显式传 `target.providerInstanceId`、`target.model` 和对象形式的 `target.options`。中断后保留有效结果，新建独立子会话沿用原角色和交互模式完成剩余工作。确认额度耗尽后的接续仍计入原次调用。
+
+标题用 `[阶段/Provider] 任务名`，首行写 `[T3 Workflow | Stage: ... | Role: ...]`。标题及交付记录使用实际 Provider。主控附已运行阶段、实际模型、推理档位和 T3 返回的子会话链接。个人编排和执行记录留在 T3 与本机个人配置中。
